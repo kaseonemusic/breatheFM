@@ -1,0 +1,46 @@
+# the pad on the breath: A Dorian at A = 444, breath tempo 60. Free, then 4/8 (4 in, 8 out), then 4/4 as a V
+# and as an upside-down U, then 2/2, 1/1, .5/.5, then free again
+# params: 0 Pad 1 Bells 3 Pulse 13 Swell(free) 16 Tune 18 Tempo 19 Root 20 Mode 22 Pad tone
+#         28 Session 29 Breath 30 Swell 31 Dip 32 Shape
+wait 100
+par 18 60
+par 19 9
+par 20 1
+par 16 16
+par 22 1
+par 0 85
+par 1 20
+par 3 0
+par 30 85
+par 31 75
+par 32 50
+wav breath_patterns.wav
+wait 8000
+# 4/8 from a bar line: 4 breaths, 48 s
+par 29 1
+breathlog
+wait 48000
+# 4/4, a V: 4 breaths
+par 32 0
+par 29 3
+breathlog
+wait 32000
+# 4/4, an upside-down U: 4 breaths
+par 32 100
+breathlog
+wait 32000
+par 32 50
+par 29 4
+breathlog
+wait 16000
+par 29 5
+breathlog
+wait 16000
+par 29 6
+breathlog
+wait 8000
+par 29 0
+breathlog
+wait 16000
+wavstop
+expect peak_db_max -0.5

@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 Charles Vestal */
+ * Copyright (C) 2026 Charles Vestal
+ * Copyright (C) 2026 Casey McCune (the Breath Grid) */
 /* AMB-1 in fm1-base's host simulator (host/plat_host.c, which includes app.c and so this): AMB-1's checks for
  * "expect", its command, a reboot and the screen reader's dump.
  *
@@ -54,6 +55,26 @@ int app_expect(const char *what, int *got)
 int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, const char *d)
 {
     (void)b, (void)c, (void)d;
+    if (!strcmp(cmd, "par")) {                   /* par N V: parameter N (amb.h P_*) to V, as a knob would */
+        int p = atoi(a);
+        if (p >= 0 && p < P_NPARAMS) {
+            proj.par[p] = (int16_t)atoi(b);
+            en_set(p, proj.par[p]);
+            if (p == P_MODE) {                   /* a mode brings its scale, as the panel's does */
+                proj.pool = EN_MODE_POOL[proj.par[p] % EN_NMODES];
+                en_pool(proj.pool);
+            }
+        }
+        return 1;
+    }
+    if (!strcmp(cmd, "breathlog")) {             /* breathlog: where the Breath Grid is, one line */
+        printf("bar %.2f kind %s pat %s round %d level %.3f left %.1f\n", (double)en_bg_bar,
+               en_bg_kind < 9 ? (const char *[]){"Arrival", "Drop-in", "Round", "Release", "Hold", "Recovery", "Space",
+                                                 "Integration", "End"}[en_bg_kind] : "?",
+               (const char *[]){"Free", "4/8", "2/4", "4/4", "2/2", "1/1", ".5/.5"}[en_bg_pat % 7], en_bg_round,
+               (double)en_bg_level, (double)en_bg_left);
+        return 1;
+    }
     if (!strcmp(cmd, "battery")) {               /* battery N: plat_battery as N (-1..4), "battery off" its own */
         batt_host = (int8_t)(strcmp(a, "off") ? atoi(a) : -2);
         return 1;

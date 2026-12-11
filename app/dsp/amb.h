@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 Charles Vestal */
+ * Copyright (C) 2026 Charles Vestal
+ * Copyright (C) 2026 Casey McCune (the Breath Grid) */
 /* The instrument: a generative ambient garden. Four layers draw on one pool of notes (a scale:
  * the root plus up to eleven more pitch classes) and one chord that drifts slowly through it:
  *
@@ -55,6 +56,7 @@ enum {
     P_PADTONE,                                        /* the pad's colour, set by the piece: Rhodes, Voices */
     P_BASSOCT, P_GLIDE, P_FIFTH,                      /* bass: its octave, its glide, how often it leans on the fifth */
     P_SWING, P_HATS,                                  /* pulse: swing, the hats' colour */
+    P_SESSION, P_BPAT, P_BSWELL, P_BDIP, P_BSHAPE,    /* the Breath Grid: session, pattern, the pad's swell, its dip, its shape */
     P_NPARAMS
 };
 typedef struct {
@@ -102,6 +104,11 @@ extern volatile float en_arc;                  /* the arc, -1 sparse .. +1 full 
 extern volatile uint8_t en_pulse_rest;         /* the pulse is sitting a few bars out */
 extern volatile uint8_t en_pad_note[EN_NPAD];  /* the note each voice sings now (MIDI) */
 extern volatile float en_pad_amp[EN_NPAD];     /* and how loud */
+
+/* the Breath Grid (breathgrid.h): where the session is, and the breath's level (-1: the pad breathes free) */
+#define EN_NPIECE_PARAMS P_SESSION              /* the pieces' recipes stop here; the Breath Grid's are the player's */
+extern volatile uint8_t en_bg_kind, en_bg_pat, en_bg_round;
+extern volatile float en_bg_bar, en_bg_left, en_bg_level;
 
 /* the pure parts, for the tests and the screen */
 uint32_t en_euclid(int k, int n, int rot);     /* Bjorklund's pattern, as a bitmask (bit 0 = step 0) */

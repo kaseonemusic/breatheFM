@@ -1,0 +1,35 @@
+# T1 One Round, the whole session (9:36): arrival, 2/2 -> 1/1 -> .5/.5, release, a 1:36 hold, recovery,
+# integration. The pulse plays in the round only. A Dorian at A = 444, breath tempo 60
+wait 100
+par 18 60
+par 19 9
+par 20 1
+par 16 16
+par 22 1
+par 0 85
+par 1 30
+par 3 35
+par 30 85
+par 31 75
+par 32 50
+par 28 1
+wav session_one_round.wav
+breathlog
+wait 4000
+expect playing 1
+wait 60000
+breathlog
+wait 192000
+breathlog
+wait 16000
+breathlog
+wait 96000
+breathlog
+wait 16000
+breathlog
+wait 128000
+breathlog
+wait 78000
+breathlog
+wavstop
+expect peak_db_max -0.5

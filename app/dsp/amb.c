@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 Charles Vestal */
+ * Copyright (C) 2026 Charles Vestal
+ * Copyright (C) 2026 Casey McCune (the Breath Grid) */
 /* The instrument (amb.h). One compilation unit, -O2. */
 #include "amb.h"
 #include "fastmath.h"
+#include "breathgrid.h"
 
 #if defined EN_HOST || defined PLAT_HOST
 #define EN_POOL
@@ -31,6 +33,8 @@ static const en_param_t PARAMS[P_NPARAMS] = {
     {"Mode", 0, EN_NMODES - 1, 1}, {"Bell oct", -2, 2, 0}, {"Pad tone", 0, 1, 0},
     {"Bass oct", -1, 1, 0},   {"Glide", 0, 100, 20},    {"Fifth", 0, 100, 35},
     {"Swing", 0, 100, 0},     {"Hats", 0, 100, 50},
+    {"Session", 0, 15, 0},    {"Breath", 0, BG_NPAT - 1, 0}, {"Swell", 0, 100, 80}, {"Dip", 0, 100, 70},
+    {"Shape", 0, 100, 50},
 };
 const en_param_t *en_param_info(int i) { return (i >= 0 && i < P_NPARAMS) ? &PARAMS[i] : &PARAMS[0]; }
 
@@ -58,7 +62,7 @@ void en_piece(int i, int16_t *par, uint16_t *pool)
     int p;
     i = (unsigned)i < EN_NPIECES ? i : 0;
     for (p = 0; p < P_NPARAMS; p++)
-        par[p] = PIECES[i].v[p];
+        par[p] = p < EN_NPIECE_PARAMS ? PIECES[i].v[p] : PARAMS[p].def;
     *pool = EN_MODE_POOL[PIECES[i].v[P_MODE]];
 }
 
@@ -99,6 +103,10 @@ void en_param_text(int i, int v, char *b)
         s = EN_MODE_NAME[(unsigned)v < EN_NMODES ? v : 0];
     else if (i == P_ROOT)
         s = EN_NOTE_NAME[(unsigned)v < 12u ? v : 0];
+    else if (i == P_BPAT)
+        s = BG_PAT_NAME[(unsigned)v < BG_NPAT ? v : 0];
+    else if (i == P_SESSION)
+        s = bg_session_name(v);
     if (s) {
         int k = 0;
         while (s[k] && k < 9) {
@@ -400,6 +408,19 @@ static const float BREATH[EN_NPAD] = {1.0f, 1.21f, 1.43f, 1.67f};    /* unequal 
 static const float START_T[EN_NPAD] = {0.0f, 0.9f, 0.82f, 0.95f};    /* the first breaths overlap */
 static const float VOWEL[4][2] = {{320.0f, 800.0f}, {480.0f, 900.0f}, {730.0f, 1090.0f}, {530.0f, 1840.0f}};
 static float arcm;                              /* the slow arc, -1 sparse .. +1 full, times Motion */
+/* the Breath Grid: pulses since the session (or play) started, where that is, the breath's level for the pad
+ * (-1: free, each voice on its own cycle as AMB-1), the breath count (a new breath: the voices take their notes) */
+static uint32_t bg_pulses;
+static bg_where_t bgw;
+static float bg_lv = -1.0f, bg_peak, bg_floor, bg_shape;
+static int32_t bg_count = -1;
+static int bg_rhythm = 1;                       /* the pulse plays (a session: in rounds only) */
+/* a pattern on its own: the one breathing now, from where (sixteenths), and the one asked for, which takes over at
+ * the bottom of the breath (from Free: on the next bar) */
+static int bg_pat = BG_PFREE;
+static float bg_origin, bg_switch = -1.0f;
+volatile uint8_t en_bg_kind, en_bg_pat, en_bg_round;
+volatile float en_bg_bar, en_bg_left, en_bg_level = -1.0f;
 
 static float breath(float t)                    /* rise, hang, fall, a short rest */
 {
@@ -488,10 +509,12 @@ static void pad_coefs(pad_t *v, int i)          /* every 32 samples: the breath,
             v->hand = 0;
         }
     }
-    v->t += v->rate;
-    if (v->t >= 1.0f) {
-        v->t -= 1.0f;
-        pad_breathe(v, i);
+    if (bg_lv < 0.0f) {                         /* free: each voice on its own cycle */
+        v->t += v->rate;
+        if (v->t >= 1.0f) {
+            v->t -= 1.0f;
+            pad_breathe(v, i);
+        }
     }
     v->vib += (4.6f + 0.4f * (float)i) * 32.0f / EN_SR;
     if (v->vib >= 1.0f)
@@ -895,7 +918,7 @@ static void tick(void)
             drums_evolve();
     }
     for (d = 0; d < EN_NDRUM; d++) {
-        if (drum_pat[d] >> drum_pos[d] & 1u && !pulse_rest)
+        if (drum_pat[d] >> drum_pos[d] & 1u && !pulse_rest && bg_rhythm)
             drum_hit(d, ((drum_pos[d] == 0 ? 0.95f : 0.6f) + 0.25f * frand()) * pa, (int)(sixteenth & 1u));
         en_drum_pos[d] = drum_pos[d];
         if (++drum_pos[d] >= EN_DRUM_N[d])
@@ -1195,6 +1218,19 @@ static void apply(int p, int v)
         break;
     case P_BRIGHT: bright = (float)v; break;
     case P_SWELL: swell = (float)v; break;
+    case P_SESSION:                              /* a session starts from its top */
+        bg_pulses = 0;
+        bg_count = -1;
+        bg_origin = 0.0f;
+        bg_switch = -1.0f;
+        bg_pat = par[P_BPAT];
+        break;
+    case P_BSWELL:
+    case P_BDIP:
+        bg_peak = 0.3f + 0.7f * (float)par[P_BSWELL] * 0.01f;
+        bg_floor = bg_peak * (1.0f - (float)par[P_BDIP] * 0.01f);
+        break;
+    case P_BSHAPE: bg_shape = (float)v * 0.01f; break;
     case P_EVOLVE: evolve = (float)v * 0.01f; break;
     case P_BTONE: btone = (float)v * 0.01f; break;
     case P_PADTONE: pad_handoff(); break;        /* the voices cross over as they did for a new key */
@@ -1331,6 +1367,7 @@ void en_init(void)
 /* ------------------------------------------------------------ transport --- */
 static void clock_pulse(void)
 {
+    bg_pulses++;
     if (pulse == 0)
         tick();
     if (!en_ext)
@@ -1345,6 +1382,11 @@ static void play_start(int from_top)
     if (from_top) {
         pulse = 0;
         sixteenth = 0;
+        bg_pulses = 0;
+        bg_count = -1;
+        bg_origin = 0.0f;
+        bg_switch = -1.0f;
+        bg_pat = par[P_BPAT];
         for (i = 0; i < EN_NDRUM; i++)
             drum_pos[i] = 0;
         for (i = 0; i < EN_NLOOP; i++)
@@ -1489,8 +1531,13 @@ static void render_pad(uint32_t n)
             if (!(j & 31u)) {
                 float br;
                 pad_coefs(v, i);
-                br = breath(v->t);
-                tgt = br * v->peak * pad_gain * v->hf;
+                if (bg_lv >= 0.0f) {             /* on the breath: all four together, up on the inhale */
+                    br = bg_lv;
+                    tgt = (bg_floor + (bg_peak - bg_floor) * br) * pad_gain * v->hf;
+                } else {
+                    br = breath(v->t);
+                    tgt = br * v->peak * pad_gain * v->hf;
+                }
                 /* the Rhodes blooms: more overtones as the breath swells (index in turns) */
                 idx = (0.04f + 0.1f * bright * 0.01f + 0.1f * br) * (1.0f + 0.4f * arcm);
             }
@@ -1713,9 +1760,58 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
 static float arc, arc_tgt;
 static uint32_t arc_left;
 
+/* the breath, once a chunk: where the session (or the pattern) is, to the sample, from the clock's pulses */
+static void breath_step(void)
+{
+    float pos, frac = 0.0f;
+    int i;
+    if (!en_ext && en_playing && step_len > 0.0f)
+        frac = fm_clampf(1.0f - pulse_left / (step_len * (1.0f / 6.0f)), 0.0f, 1.0f);
+    pos = bg_pulses ? ((float)(bg_pulses - 1u) + frac) * (1.0f / 6.0f) : 0.0f;   /* sixteenths */
+    if (par[P_SESSION] > 0) {
+        bg_locate(par[P_SESSION], pos, &bgw);
+    } else {
+        if (par[P_BPAT] != bg_pat && bg_switch < 0.0f) {     /* asked for: when does it take over */
+            float len = (BG_PAT_IN[bg_pat] + BG_PAT_OUT[bg_pat]) * 4.0f, d = pos - bg_origin;
+            if (len <= 0.0f)
+                len = 16.0f, d = pos;                       /* from Free: the next bar */
+            bg_switch = pos - d + len * (float)(int)((d + len - 0.001f) / len);
+            if (bg_switch < pos)
+                bg_switch = pos;
+        }
+        if (bg_switch >= 0.0f && pos >= bg_switch) {
+            bg_pat = par[P_BPAT];
+            bg_origin = bg_switch;
+            bg_switch = -1.0f;
+        }
+        bg_pattern(bg_pat, pos - bg_origin, &bgw);
+        bgw.bar = pos * (1.0f / 16.0f);
+    }
+    bg_lv = en_playing ? bg_level(&bgw, bg_shape) : -1.0f;
+    bg_rhythm = par[P_SESSION] <= 0 || bgw.kind == BG_ROUND;
+    if (bg_lv >= 0.0f) {
+        int32_t c = (int32_t)bgw.step * 4096 + bgw.breath;
+        if (c != bg_count) {                    /* a new breath: the voices take the chord's notes */
+            bg_count = c;
+            for (i = 0; i < EN_NPAD; i++)
+                if (!pad[i].hand)
+                    pad_breathe(&pad[i], i);
+        }
+    } else {
+        bg_count = -1;
+    }
+    en_bg_kind = bgw.kind;
+    en_bg_pat = bgw.pat;
+    en_bg_round = bgw.round;
+    en_bg_bar = bgw.bar;
+    en_bg_left = bgw.left;
+    en_bg_level = bg_lv;
+}
+
 static void control(uint32_t n)                 /* once a chunk: the slow things */
 {
     int i;
+    breath_step();
     mods_step(n);
     heads_step(n);
     if (arc_left <= n) {
