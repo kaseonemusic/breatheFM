@@ -8,6 +8,7 @@
 const char *const BG_PAT_NAME[BG_NPAT] = {"Free", "4/8", "2/4", "4/4", "2/2", "1/1", ".5/.5"};
 const float BG_PAT_IN[BG_NPAT] = {0.0f, 4.0f, 2.0f, 4.0f, 2.0f, 1.0f, 0.5f};
 const float BG_PAT_OUT[BG_NPAT] = {0.0f, 8.0f, 4.0f, 4.0f, 2.0f, 1.0f, 0.5f};
+const char *const BG_SHAPE_NAME[BG_NSHAPE] = {"Breath", "V", "U"};
 const char *const BG_KIND_NAME[BG_NKIND] = {"Arrival", "Drop-in", "Round", "Release", "Hold", "Recovery", "Space",
                                             "Integration", "End"};
 
@@ -121,49 +122,104 @@ void bg_locate(int s, float pos, bg_where_t *w)
     w->breath = 0;
 }
 
-/* the curves: up (0..1 to 0..1) and down; shape 0 straight (a V at the top), 1 a quarter sine (rounded over the
- * top, an upside-down U) */
-static float up(float x, float shape)
+/* the curves, x 0..1 through an inhale (0 to 1) or an exhale (1 to 0):
+ *   Breath  matched to Casey's own 4/4 breath (a recording, 2026-12-11): the inhale starts with a clear onset and
+ *           keeps rising to the top; the exhale falls at once from the top, nearly straight, to nothing. Two edges a
+ *           breath, at the turns, as the breath itself has
+ *   V       straight lines, a sharp peak
+ *   U       a quarter sine each way: rounded over the top (soft: little to follow) */
+static float curve_in(float x, int shape)
 {
     x = fm_clampf(x, 0.0f, 1.0f);
-    return x + shape * (fm_sinf(x * (FM_PI * 0.5f)) - x);
+    if (shape == BG_SHAPE_V)
+        return x;
+    if (shape == BG_SHAPE_U)
+        return fm_sinf(x * (FM_PI * 0.5f));
+    {
+        float a = 1.0f - fm_minf(x * (1.0f / 0.08f), 1.0f);             /* the onset, the first 8% */
+        return 0.35f * (1.0f - a * a) + 0.65f * x * fm_sqrtf(x) ;        /* then on up, faster near the top */
+    }
 }
-static float ramp(float b, float b0, float b1, float from, float to, float shape)   /* from..to over beats b0..b1 */
+static float curve_out(float x, int shape)          /* 1 at the top .. 0 */
 {
-    float x = (b - b0) / (b1 - b0);
-    return to > from ? from + (to - from) * up(x, shape) : to + (from - to) * up(1.0f - x, shape);
+    x = fm_clampf(x, 0.0f, 1.0f);
+    if (shape == BG_SHAPE_V)
+        return 1.0f - x;
+    if (shape == BG_SHAPE_U)
+        return fm_cosf(x * (FM_PI * 0.5f));
+    return x >= 1.0f ? 0.0f : fm_powf(1.0f - x, 1.15f);
 }
 
 #define HOLD_LV 0.3f                                 /* the pad through an extended hold: low and still */
 
-float bg_level(const bg_where_t *w, float shape)
+/* the part of the breath: what it does (in, out, held), how far through, how long (beats), between which levels */
+typedef struct {
+    int dir;
+    float x, beats, from, to;
+} seg_t;
+
+static void seg_at(const bg_where_t *w, seg_t *g)
 {
     float b = w->in_step * 0.25f;                    /* beats into the step */
+#define SEG(d, b0, b1, f, t) (g->dir = (d), g->x = (b - (b0)) / ((b1) - (b0)), g->beats = (b1) - (b0), g->from = (f), g->to = (t))
     switch (w->kind) {
     case BG_DROPIN:
     case BG_ROUND: {
         float in = BG_PAT_IN[w->pat], out = BG_PAT_OUT[w->pat], t = w->phase * (in + out);
         if (in + out <= 0.0f)
-            return -1.0f;
-        return t < in ? up(t / in, shape) : up(1.0f - (t - in) / out, shape);
+            SEG(BG_FREE, 0.0f, 1.0f, 0.0f, 0.0f);
+        else if (t < in)
+            g->dir = BG_IN, g->x = t / in, g->beats = in, g->from = 0.0f, g->to = 1.0f;
+        else
+            g->dir = BG_OUT, g->x = (t - in) / out, g->beats = out, g->from = 1.0f, g->to = 0.0f;
+        break;
     }
     case BG_RELEASE:                                 /* 16 beats: deep inhale, a brief hold, the full exhale */
         if (b < 5.0f)
-            return ramp(b, 0.0f, 5.0f, 0.0f, 1.0f, shape);
-        if (b < 7.0f)
-            return 1.0f;
-        if (b < 13.0f)
-            return ramp(b, 7.0f, 13.0f, 1.0f, 0.0f, shape);
-        return ramp(b, 13.0f, 16.0f, 0.0f, HOLD_LV, shape);
+            SEG(BG_IN, 0.0f, 5.0f, 0.0f, 1.0f);
+        else if (b < 7.0f)
+            SEG(BG_HELD, 5.0f, 7.0f, 1.0f, 1.0f);
+        else if (b < 13.0f)
+            SEG(BG_OUT, 7.0f, 13.0f, 1.0f, 0.0f);
+        else
+            SEG(BG_HELD, 13.0f, 16.0f, 0.0f, HOLD_LV);   /* empty, the pad settling to the hold */
+        break;
     case BG_HOLD:
-        return HOLD_LV;
+        SEG(BG_HELD, 0.0f, w->step_len * 0.25f, HOLD_LV, HOLD_LV);
+        break;
     case BG_RECOVERY:                                /* 16 beats: deep inhale, held about 10 s, let go */
         if (b < 4.0f)
-            return ramp(b, 0.0f, 4.0f, HOLD_LV, 1.0f, shape);
-        if (b < 14.0f)
-            return 1.0f;
-        return ramp(b, 14.0f, 16.0f, 1.0f, 0.5f, shape);
+            SEG(BG_IN, 0.0f, 4.0f, HOLD_LV, 1.0f);
+        else if (b < 14.0f)
+            SEG(BG_HELD, 4.0f, 14.0f, 1.0f, 1.0f);
+        else
+            SEG(BG_OUT, 14.0f, 16.0f, 1.0f, 0.5f);
+        break;
     default:
-        return -1.0f;                                /* free: arrival, space, integration, the end */
+        SEG(BG_FREE, 0.0f, 1.0f, 0.0f, 0.0f);       /* free: arrival, space, integration, the end */
+        break;
     }
+#undef SEG
+    g->x = fm_clampf(g->x, 0.0f, 1.0f);
+}
+
+float bg_level(const bg_where_t *w, int shape)
+{
+    seg_t g;
+    seg_at(w, &g);
+    switch (g.dir) {
+    case BG_IN: return g.from + (g.to - g.from) * curve_in(g.x, shape);
+    case BG_OUT: return g.to + (g.from - g.to) * curve_out(g.x, shape);
+    case BG_HELD: return g.from + (g.to - g.from) * curve_in(g.x, BG_SHAPE_U);
+    default: return -1.0f;
+    }
+}
+
+int bg_phase(const bg_where_t *w, float *x, float *beats)
+{
+    seg_t g;
+    seg_at(w, &g);
+    *x = g.x;
+    *beats = g.beats;
+    return g.dir;
 }

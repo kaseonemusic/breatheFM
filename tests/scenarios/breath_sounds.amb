@@ -1,0 +1,44 @@
+# the breath's sound: 4/4 on the Breath curve, four breaths each with Pad, Voice and Ocean, then Voice and Ocean
+# on 4/8 (two breaths each) and 2/2 (four), then a release, a short hold and the recovery (session T1's end, by hand:
+# Voice). A Dorian at A = 444, breath tempo 60, the pulse out
+# params: 28 Session 29 Breath 30 Swell 31 Dip 32 Shape 33 Sound (0 Pad, 1 Ocean, 2 Voice) 34 Breath level
+wait 100
+par 18 60
+par 19 9
+par 20 1
+par 16 16
+par 22 1
+par 0 80
+par 1 25
+par 3 0
+par 30 85
+par 31 80
+par 32 0
+par 34 60
+wav breath_sounds.wav
+# 4/4 from the first bar (a sixteenth's grace)
+par 29 3
+wait 31900
+breathlog
+par 33 2
+wait 32000
+breathlog
+par 33 1
+wait 32000
+# 4/8: the switch waits for the bottom of the breath
+par 29 1
+par 33 2
+wait 24000
+breathlog
+par 33 1
+wait 24000
+par 29 4
+par 33 2
+wait 16000
+breathlog
+par 33 1
+wait 16000
+par 29 0
+wait 16000
+wavstop
+expect peak_db_max -0.5

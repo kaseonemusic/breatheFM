@@ -54,10 +54,19 @@ void bg_locate(int s, float pos, bg_where_t *w);
 /* a breath pattern on its own (no session): where pos falls */
 void bg_pattern(int pat, float pos, bg_where_t *w);
 
-/* the breath's shape at a place: 0 (the bottom of the exhale) .. 1 (the top of the inhale). shape 0 a V (straight
- * lines, a peak), 1 an upside-down U (rounded over the top). For the release, hold and recovery: the deep inhale,
- * the hold low, the inhale held about 10 s. Negative: a free block (the pad breathes on its own) */
-float bg_level(const bg_where_t *w, float shape);
+/* the breath's shape: Breath (matched to Casey's breath: an onset, a rise to the top, then straight down), V, U */
+enum { BG_SHAPE_BREATH, BG_SHAPE_V, BG_SHAPE_U, BG_NSHAPE };
+extern const char *const BG_SHAPE_NAME[BG_NSHAPE];
+
+/* the breath's level at a place: 0 (the bottom of the exhale) .. 1 (the top of the inhale). For the release, hold
+ * and recovery: the deep inhale, the hold low, the inhale held about 10 s. Negative: a free block (the pad breathes
+ * on its own) */
+float bg_level(const bg_where_t *w, int shape);
+
+/* what the breath is doing there: BG_IN, BG_OUT, BG_HELD (a breath held, full or empty) or BG_FREE; how far
+ * through it (0..1) and how long it lasts (beats) */
+enum { BG_FREE, BG_IN, BG_OUT, BG_HELD };
+int bg_phase(const bg_where_t *w, float *x, float *beats);
 
 /* breaths per minute of a pattern at a breath tempo */
 float bg_bpm_breaths(int pat, float bpm);

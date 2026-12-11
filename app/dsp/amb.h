@@ -57,6 +57,7 @@ enum {
     P_BASSOCT, P_GLIDE, P_FIFTH,                      /* bass: its octave, its glide, how often it leans on the fifth */
     P_SWING, P_HATS,                                  /* pulse: swing, the hats' colour */
     P_SESSION, P_BPAT, P_BSWELL, P_BDIP, P_BSHAPE,    /* the Breath Grid: session, pattern, the pad's swell, its dip, its shape */
+    P_BSOUND, P_BSLEVEL,                              /* the breath's sound (Pad, Ocean, Voice) and its level */
     P_NPARAMS
 };
 typedef struct {

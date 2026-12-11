@@ -37,17 +37,30 @@ int main(void)
         CHECK(w.kind == BG_DONE, "T%d ends on its total", s);
     }
     /* 4/4: up for 4 beats, down for 4; bottom at 0, top at beat 4, halfway down at beat 6 (V) */
-    bg_pattern(BG_P44, 0.0f, &w);  CHECK(NEAR(bg_level(&w, 0.0f), 0.0f), "4/4 bottom");
-    bg_pattern(BG_P44, 16.0f, &w); CHECK(NEAR(bg_level(&w, 0.0f), 1.0f), "4/4 top %f", bg_level(&w, 0.0f));
-    bg_pattern(BG_P44, 24.0f, &w); CHECK(NEAR(bg_level(&w, 0.0f), 0.5f), "4/4 half down (V)");
-    CHECK(bg_level(&w, 1.0f) > 0.7f, "4/4 half down (U) rounder: %f", bg_level(&w, 1.0f));
-    bg_pattern(BG_P44, 32.0f, &w); CHECK(w.breath == 1 && NEAR(bg_level(&w, 0.5f), 0.0f), "4/4 second breath");
+    bg_pattern(BG_P44, 0.0f, &w);  CHECK(NEAR(bg_level(&w, BG_SHAPE_V), 0.0f), "4/4 bottom");
+    bg_pattern(BG_P44, 16.0f, &w); CHECK(NEAR(bg_level(&w, BG_SHAPE_V), 1.0f), "4/4 top %f", bg_level(&w, BG_SHAPE_V));
+    bg_pattern(BG_P44, 24.0f, &w); CHECK(NEAR(bg_level(&w, BG_SHAPE_V), 0.5f), "4/4 half down (V)");
+    CHECK(bg_level(&w, BG_SHAPE_U) > 0.7f, "4/4 half down (U) rounder: %f", bg_level(&w, BG_SHAPE_U));
+    bg_pattern(BG_P44, 32.0f, &w); CHECK(w.breath == 1 && NEAR(bg_level(&w, BG_SHAPE_BREATH), 0.0f), "4/4 second breath");
+    /* Breath (matched to Casey's 4/4): a clear onset, still rising, the top at the turn, straight down */
+    bg_pattern(BG_P44, 1.5f, &w);  CHECK(bg_level(&w, BG_SHAPE_BREATH) > 0.35f, "breath onset: %f", bg_level(&w, BG_SHAPE_BREATH));
+    bg_pattern(BG_P44, 8.0f, &w);  CHECK(bg_level(&w, BG_SHAPE_BREATH) < 0.65f, "breath still rising at half the inhale");
+    bg_pattern(BG_P44, 15.9f, &w); CHECK(bg_level(&w, BG_SHAPE_BREATH) > 0.95f, "breath near the top before the turn");
+    bg_pattern(BG_P44, 18.0f, &w); CHECK(bg_level(&w, BG_SHAPE_BREATH) < 0.92f, "breath falling at once after the turn");
+    bg_pattern(BG_P44, 24.0f, &w); CHECK(fabsf(bg_level(&w, BG_SHAPE_BREATH) - 0.45f) < 0.05f, "breath half out: %f", bg_level(&w, BG_SHAPE_BREATH));
+    {
+        float x, beats;
+        bg_pattern(BG_P44, 20.0f, &w);
+        CHECK(bg_phase(&w, &x, &beats) == BG_OUT && NEAR(x, 0.25f) && NEAR(beats, 4.0f), "phase: out, a quarter, 4 beats");
+        bg_locate(8, at_bar(170), &w);
+        CHECK(bg_phase(&w, &x, &beats) == BG_HELD, "phase: held in the hold");
+    }
     /* 4/8: top at beat 4, bottom at beat 12; 5 breaths a minute at 60 */
-    bg_pattern(BG_P48, 16.0f, &w); CHECK(NEAR(bg_level(&w, 0.0f), 1.0f), "4/8 top");
-    bg_pattern(BG_P48, 32.0f, &w); CHECK(NEAR(bg_level(&w, 0.0f), 0.5f), "4/8 half down at beat 8");
+    bg_pattern(BG_P48, 16.0f, &w); CHECK(NEAR(bg_level(&w, BG_SHAPE_V), 1.0f), "4/8 top");
+    bg_pattern(BG_P48, 32.0f, &w); CHECK(NEAR(bg_level(&w, BG_SHAPE_V), 0.5f), "4/8 half down at beat 8");
     CHECK(NEAR(bg_bpm_breaths(BG_P48, 60.0f), 5.0f) && NEAR(bg_bpm_breaths(BG_P44, 48.0f), 6.0f), "breaths/min");
     /* .5/.5: a breath a beat */
-    bg_pattern(BG_P55, 2.0f, &w);  CHECK(NEAR(bg_level(&w, 0.0f), 1.0f), ".5/.5 top at half a beat");
+    bg_pattern(BG_P55, 2.0f, &w);  CHECK(NEAR(bg_level(&w, BG_SHAPE_V), 1.0f), ".5/.5 top at half a beat");
     /* Infinite: arrival 32, round 64, release, holds 16, 24, 32, 40, 40 */
     s = 15;
     CHECK(!strcmp(bg_session_name(s), "Infinite"), "infinite name");

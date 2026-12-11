@@ -26,10 +26,23 @@ New parameters (after AMB-1's, so its pieces are unchanged; the player's, not th
 | 29 | Breath | Free, 4/8, 2/4, 4/4, 2/2, 1/1, .5/.5 | the pattern when no session runs |
 | 30 | Swell | 0..100 | how high the inhale takes the pad |
 | 31 | Dip | 0..100 | how far the exhale lets it fall (100: to silence) |
-| 32 | Shape | 0..100 | 0 an upside-down V (straight, a peak), 100 an upside-down U (rounded over the top) |
+| 32 | Shape | Breath, V, U | Breath (default): matched to Casey's own 4/4 breath, an onset at the start of the inhale, a rise to the top, then straight down through the exhale. V: straight lines. U: rounded over the top (soft, hard to follow) |
+| 33 | Sound | Pad, Ocean, Voice | what carries the breath. Pad: the pad alone. Ocean: a wave in on the inhale, its wash out on the exhale, quiet through holds. Voice: a breath after Casey's (a nasal hiss in, a "haa" out), silent through holds. With Ocean or Voice the pad's dip is a third as deep, so the sound leads |
+| 34 | Breath lvl | 0..100 | the Ocean or Voice level |
 
 Infinite: a 32-bar arrival, then 64-bar 4/4 rounds, each followed by a hold set (the hold grows 16, 24, 32, 40 bars,
 then stays at 40) and 16 bars of space, until stopped.
+
+## Milestone 1b: the Breath curve and the breath's sound (done)
+
+- The Breath curve comes from a recording of Casey breathing 4/4 (nose in, mouth out). The breath is loudest
+  just after the turn into the exhale and falls nearly straight to nothing. The inhale is quieter, with a clear
+  onset. The pad keeps rising through the inhale (the intent), with that onset, and its exhale follows the
+  recording (correlation 0.99 against it, 0.94 for the old U).
+- Voice follows the recording's loudness at 0.97, with the inhale about a third as loud as the exhale (the
+  recording: a quarter).
+- A pattern asked for within a sixteenth after the bottom of a breath starts from that bottom.
+- `tests/scenarios/breath_sounds.amb`: Pad, Voice and Ocean on 4/4, 4/8 and 2/2.
 
 ## Trying it in the simulator
 
@@ -38,6 +51,7 @@ then stays at 40) and 16 bars of space, until stopped.
 mkdir -p app/build/demo
 app/build/host/amb_host tests/scenarios/breath_patterns.amb app/build/demo
 app/build/host/amb_host tests/scenarios/session_one_round.amb app/build/demo
+app/build/host/amb_host tests/scenarios/breath_sounds.amb app/build/demo
 ```
 
 Script commands added in `app/host.c`: `par N V` (set parameter N to V) and `breathlog` (print where the session is).
