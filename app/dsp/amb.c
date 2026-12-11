@@ -980,6 +980,20 @@ static void drum_fire(int d, float vel)
     case 0: {                                   /* thump: the chord's root, low, falling into place */
         float f = mtof((float)(36 + chord_pcs[0]));
         v->note = DRUM_GM[0];
+        if (dance) {                            /* the dance paces' kick: the root two octaves down (45..62 Hz), a
+                                                 * fast drop from five times it, a click, a firm short body */
+            f = mtof((float)(24 + chord_pcs[0]));
+            if (f < 45.0f)
+                f *= 2.0f;
+            v->inc = f * 5.0f * (1.0f / EN_SR);
+            v->inc_end = f * (1.0f / EN_SR);
+            v->adec = fm_expf(-6.9f / (0.3f * EN_SR));
+            v->idx = 0.5f * vel;                /* the click */
+            v->att = 1.0f;                      /* no fade in: the beater */
+            v->ph = 0.0f;
+            break;
+        }
+        v->idx = 0.0f;
         v->inc = f * 2.2f * (1.0f / EN_SR);
         v->inc_end = f * (1.0f / EN_SR);
         v->adec = fm_expf(-6.9f / (0.45f * EN_SR));
@@ -1962,7 +1976,26 @@ static void render_drums(uint32_t n)
     const float g = pulse_vol * 1.1f;
     drum_t *v;
     v = &drum[0];                                /* thump: a sine falling to its note */
-    if (v->on) {
+    if (v->on && (v->idx > 0.0f || dance)) {   /* the dance kick: tight, driven a little, with a click */
+        float ph = v->ph, inc = v->inc, amp = v->amp, click = v->idx;
+        for (j = 0; j < n; j++) {
+            float x = (fm_tanhf(1.8f * sine(ph)) * amp * 1.35f + bnoise() * click) * g;
+            mixl[j] += x;
+            mixr[j] += x;
+            rsend[j] += x * 0.04f;
+            ph += inc;
+            if (ph >= 1.0f)
+                ph -= 1.0f;
+            inc += (v->inc_end - inc) * 0.0045f;  /* the drop: ~5 ms */
+            amp *= v->adec;
+            click *= 0.985f;                     /* ~1.5 ms */
+        }
+        v->ph = ph;
+        v->inc = inc;
+        v->amp = amp;
+        v->idx = click;
+        v->on = amp > 0.0005f;
+    } else if (v->on) {
         float ph = v->ph, inc = v->inc, amp = v->amp, att = v->att;
         for (j = 0; j < n; j++) {
             float x = sine(ph) * amp * att * g;

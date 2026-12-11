@@ -165,6 +165,12 @@ Endless: see Milestone 4b below.
 - **Session and Pattern settle:** the engine hears them a second after the knob stops, so turning through them
   starts nothing on the way; a pattern then starts on the next bar.
 
+## The dance kick (6b)
+
+- At the dance paces (90 to 144) the kick is its own: the chord's root two octaves down (45 to 62 Hz), dropping
+  from five times that in about 5 ms, a click of noise (about 1.5 ms), a little drive, a 0.3 s body and almost no
+  reverb. It falls 20 dB in about 95 ms (the ambient thump: 130 ms). The ambient paces keep AMB-1's thump.
+
 ## Trying it in the simulator
 
 ```
