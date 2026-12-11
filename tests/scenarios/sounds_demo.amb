@@ -1,0 +1,130 @@
+# BreatheFM's new sounds: the pad's six colours on a 4/4 breath (16 s each: Rhodes, Voices, Choir, Strings,
+# Glass, Warm), then the bells' five instruments played from the keys on the Bells page (Bell, Piano, Kalimba,
+# Marimba, Glass): an A Dorian phrase each. Params: 22 Pad tone, 49 Instrument
+wait 100
+tap PLAY
+par 18 60
+par 19 9
+par 20 1
+par 16 16
+par 0 85
+par 1 0
+par 2 30
+par 3 0
+par 31 60
+par 29 3
+wav sounds_demo.wav
+par 22 0
+wait 16000
+par 22 1
+wait 16000
+par 22 2
+wait 16000
+par 22 3
+wait 16000
+par 22 4
+wait 16000
+par 22 5
+wait 16000
+par 0 45
+par 29 0
+tap ARP
+wait 200
+par 49 0
+wait 400
+tapkey 4 100
+wait 450
+tapkey 7 100
+wait 450
+tapkey 9 100
+wait 450
+tapkey 11 100
+wait 450
+tapkey 14 100
+wait 450
+tapkey 11 100
+wait 450
+tapkey 9 100
+wait 450
+tapkey 4 100
+wait 450
+wait 2000
+par 49 1
+wait 400
+tapkey 4 100
+wait 450
+tapkey 7 100
+wait 450
+tapkey 9 100
+wait 450
+tapkey 11 100
+wait 450
+tapkey 14 100
+wait 450
+tapkey 11 100
+wait 450
+tapkey 9 100
+wait 450
+tapkey 4 100
+wait 450
+wait 2000
+par 49 2
+wait 400
+tapkey 4 100
+wait 450
+tapkey 7 100
+wait 450
+tapkey 9 100
+wait 450
+tapkey 11 100
+wait 450
+tapkey 14 100
+wait 450
+tapkey 11 100
+wait 450
+tapkey 9 100
+wait 450
+tapkey 4 100
+wait 450
+wait 2000
+par 49 3
+wait 400
+tapkey 4 100
+wait 450
+tapkey 7 100
+wait 450
+tapkey 9 100
+wait 450
+tapkey 11 100
+wait 450
+tapkey 14 100
+wait 450
+tapkey 11 100
+wait 450
+tapkey 9 100
+wait 450
+tapkey 4 100
+wait 450
+wait 2000
+par 49 4
+wait 400
+tapkey 4 100
+wait 450
+tapkey 7 100
+wait 450
+tapkey 9 100
+wait 450
+tapkey 11 100
+wait 450
+tapkey 14 100
+wait 450
+tapkey 11 100
+wait 450
+tapkey 9 100
+wait 450
+tapkey 4 100
+wait 450
+wait 2000
+wait 3000
+wavstop
+expect peak_db_max -0.5

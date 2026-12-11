@@ -1,6 +1,7 @@
 # the battery at the header's right (plat_battery): three bars, rust at one or none, a bolt on USB power, nothing
 # until it is read; a screen reader hears it at the end of the page's summary (WHERE)
 wait 300
+tap PLAY                 # BreatheFM: silent until PLAY
 expect battery 3
 shot full.png
 battery 2

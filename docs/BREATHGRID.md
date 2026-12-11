@@ -140,6 +140,19 @@ Endless: see Milestone 4b below.
   brightness, crisper and shorter as it goes up, which sounded like less).
 - The free screen: "Turn Session or Pattern to begin".
 
+## Milestone 5: sounds, silence, Endless (done)
+
+- **Silent until PLAY** (and after a restart).
+- **The pad's colours:** Rhodes and Voices (AMB-1's), and Choir (a voice's first six harmonics), Strings (two
+  saws), Glass (FM at 2:1, brightening with the breath), Warm (a soft organ). Pad page, Colour.
+- **The bells' instruments:** Bell (AMB-1's), Piano, Kalimba, Marimba, Glass: two-operator FM, each its own ratio,
+  brightness and length. Bells page, Sound (Octave stays on OCT- and OCT+). The generative bells and the played
+  ones alike.
+- **Played bells have their own level,** so the keys and a MIDI keyboard can be heard with the bells' Level at 0.
+- **Endless is generative:** the next piece at the end of every round, by the Morph. Free (no session) is where
+  the sounds are chosen and kept, and the journey played live; Rounds on the Journey page applies to the
+  templates and Free.
+
 ## Trying it in the simulator
 
 ```

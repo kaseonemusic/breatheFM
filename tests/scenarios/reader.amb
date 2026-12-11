@@ -1,6 +1,7 @@
 # the screen reader (fm1-reader, announce.c): a reader listens, and each page, knob, help card, button and
 # chord change is said once, in the screen's own text (the words file says it in full)
 wait 200
+tap PLAY                 # BreatheFM: silent until PLAY
 listen
 wait 100
 said Breath page: Session Off, Pattern Free, Round Always, Break 16 bars. Piece Garden, D Dorian, tempo 60, growing

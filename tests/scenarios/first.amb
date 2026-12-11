@@ -1,6 +1,7 @@
 # a first look and listen: it grows from power-on; the pages; a minute of the garden
 wav first.wav
 wait 200
+tap PLAY                 # BreatheFM: silent until PLAY
 expect playing 1
 expect pool 0x6AD
 wait 6000

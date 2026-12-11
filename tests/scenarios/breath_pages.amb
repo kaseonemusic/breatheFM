@@ -1,6 +1,7 @@
 # BreatheFM's pages: it opens on Breath (free); a pattern breathing in rounds of 10 (breaths left, the close, the
 # break); a session in a hold; the Breathing and Tide pages (ENV, GLO pressed twice); the Garden in its colours
 wait 300
+tap PLAY                 # BreatheFM: silent until PLAY
 expect view 7
 shot breath_free.png
 par 18 60

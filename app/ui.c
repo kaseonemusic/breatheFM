@@ -42,7 +42,7 @@ enum { K_LEDS = 100, K_CPU, K_NONE, K_HATS };   /* K_HATS: Hats the other way up
 static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {P_TEMPO, P_EVOLVE, P_MOTION, P_DRIFT},
     {P_PAD, P_SWELL, P_BRIGHT, P_PADTONE},
-    {P_BELLS, P_DENSITY, P_BTONE, P_BOCT},
+    {P_BELLS, P_DENSITY, P_BTONE, P_BINST},
     {P_BASS, P_BASSOCT, P_GLIDE, P_FIFTH},
     {P_PULSE, P_HITS, P_SWING, K_HATS},
     {P_ECHO, P_ETIME, P_REVERB, P_SIZE},
@@ -56,7 +56,7 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
 static const char *const KNOB_LABEL[NVIEWS][4] = {
     {"Tempo", "Evolve", "Motion", "Drift"},
     {"Level", "Swell", "Bright", "Colour"},
-    {"Level", "Density", "Tone", "Octave"},
+    {"Level", "Density", "Tone", "Sound"},
     {"Level", "Octave", "Glide", "Fifth"},
     {"Level", "Hits", "Swing", "Hats"},
     {"Echo", "Echo time", "Reverb", "Size"},
@@ -448,7 +448,10 @@ static void round_change(void)
 {
     uint8_t k = en_bg_kind;
     if (k != rc_kind && (k == BG_RELEASE || k == BG_CLOSE) && (rc_kind == BG_ROUND || rc_kind == BG_DROPIN)) {
-        if (proj.par[P_RCHANGE] == 1) {
+        if (proj.par[P_SESSION] == BG_ENDLESS) { /* Endless: generative, the next piece every round */
+            morph_to(proj.piece + 1);
+            say_as("NEXT PIECE", piece_name(proj.piece), 0);
+        } else if (proj.par[P_RCHANGE] == 1) {
             en_seed(plat_ms());
             en_next();
         } else if (proj.par[P_RCHANGE] == 2) {
@@ -1051,7 +1054,7 @@ static int help_lines(int b, const char *l[HELP_LINES])
     switch (b) {
     case B_HOME: L("BREATH: SESSION, PATTERN,"); L(" ROUND, BREAK (A SESSION: MOOD,"); L(" BINAURAL, STATE). AGAIN: GARDEN"); L("+ SELECT: TEMPO"); break;
     case B_ENV: L("THE PAD: LEVEL, SWELL,"); L(" BRIGHT, COLOUR"); L("AGAIN: BREATHING"); break;
-    case B_ARP: L("THE BELLS: THE KEYS PLAY THEM"); L(" LEVEL, DENSITY, TONE, OCTAVE"); L("AGAIN: THE JOURNEY: MOOD,"); L(" ROUNDS, MORPH, SHAPE"); break;
+    case B_ARP: L("THE BELLS: THE KEYS PLAY THEM"); L(" LEVEL, DENSITY, TONE, SOUND"); L("AGAIN: THE JOURNEY: MOOD,"); L(" ROUNDS, MORPH, SHAPE"); break;
     case B_LFO: L("THE BASS"); L("LEVEL, OCTAVE, GLIDE, FIFTH"); break;
     case B_SEQ: L("THE PULSE"); L("LEVEL, HITS, SWING, HATS"); break;
     case B_FX: L("THE SPACE: ECHO, ECHO TIME,"); L(" REVERB, SIZE"); L("AGAIN: BINAURAL"); break;
@@ -1837,9 +1840,8 @@ void ui_init(void)
     ui.view = V_BREATH;                          /* BreatheFM opens on the breath */
     ui.touched = -1;
     lcd_fill(0, 0, 240, 240, K_BG);
-    if (!en_playing)
-        en_play(1);                              /* it grows from the start */
-    sp_tp.playing = 1;
+    /* BreatheFM: silent until PLAY (AMB-1 grew from the start) */
+    sp_tp.playing = 0;
     sp_tp.play_t = plat_ms();
 }
 

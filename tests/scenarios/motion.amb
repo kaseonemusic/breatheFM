@@ -1,5 +1,6 @@
 # freeze, next chord, stop and rest, save and reboot
 wait 2000
+tap PLAY                 # BreatheFM: silent until PLAY
 tap REC
 wait 50
 expect frozen 1
@@ -30,4 +31,4 @@ reboot
 wait 300
 expect par0 40
 expect par21 1
-expect playing 1
+expect playing 0         # BreatheFM: silent after a restart too, until PLAY

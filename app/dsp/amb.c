@@ -30,7 +30,7 @@ static const en_param_t PARAMS[P_NPARAMS] = {
     {"Echo", 0, 100, 45},     {"Echo time", 0, 5, 3},   {"Reverb", 0, 100, 65},   {"Size", 0, 100, 80},
     {"Bright", 0, 100, 40},   {"Swell", 0, 100, 60},    {"Bell tone", 0, 100, 50}, {"Motion", 0, 100, 50},
     {"Tune", -50, 50, 0},     {"MIDI out", 0, 1, 1},    {"Tempo", 30, 120, 60},   {"Root", 0, 11, 2},
-    {"Mode", 0, EN_NMODES - 1, 1}, {"Bell oct", -2, 2, 0}, {"Pad tone", 0, 1, 0},
+    {"Mode", 0, EN_NMODES - 1, 1}, {"Bell oct", -2, 2, 0}, {"Pad tone", 0, 5, 0},
     {"Bass oct", -1, 1, 0},   {"Glide", 0, 100, 20},    {"Fifth", 0, 100, 35},
     {"Swing", 0, 100, 0},     {"Hats", 0, 100, 50},
     {"Session", 0, 15, 0},    {"Breath", 0, BG_NPAT - 1, 0}, {"Swell", 0, 100, 80}, {"Dip", 0, 100, 70},
@@ -40,6 +40,7 @@ static const en_param_t PARAMS[P_NPARAMS] = {
     {"Breaths", 0, 9, 0},    {"Break", 0, 4, 1},
     {"Mood", -50, 50, 0},    {"Rounds", 0, 2, 0},     {"Morph", 0, 4, 2},
     {"Binaural", 0, 100, 0}, {"Carrier", 0, 10, 8},   {"State", 0, 6, 2},     {"Movement", 0, 100, 40},
+    {"Instrument", 0, 4, 0},
 };
 static const char *const BSOUND_NAME[3] = {"Pad", "Ocean", "Voice"};
 static const char *const TIDE_NAME[5] = {"Round", "8 bars", "16 bars", "32 bars", "64 bars"};
@@ -47,6 +48,8 @@ static const uint8_t ROUND_BREATHS[10] = {0, 10, 15, 20, 25, 30, 40, 50, 60, 80}
 static const uint8_t BREAK_BARS[5] = {8, 16, 24, 32, 48};
 static const char *const BREAK_NAME[5] = {"8 bars", "16 bars", "24 bars", "32 bars", "48 bars"};
 static const char *const RCHANGE_NAME[3] = {"Same", "Chords", "Piece"};
+static const char *const PAD_NAME[6] = {"Rhodes", "Voices", "Choir", "Strings", "Glass", "Warm"};
+static const char *const INST_NAME[5] = {"Bell", "Piano", "Kalimba", "Marimba", "Glass"};
 static const char *const MORPH_NAME[5] = {"Instant", "8 bars", "16 bars", "32 bars", "64 bars"};
 /* binaural: carriers (Hz; at A = 444 the healing frequencies fall on A, C, G, F#), states (the beat, Hz) */
 static const float BIN_CARRIER[11] = {111.0f, 136.1f, 174.0f, 222.0f, 264.0f, 396.0f, 432.0f, 444.0f, 528.0f, 639.0f, 741.0f};
@@ -114,7 +117,9 @@ void en_param_text(int i, int v, char *b)
     else if (i == P_MIDI)
         s = ONOFF[v ? 1 : 0];
     else if (i == P_PADTONE)
-        s = v ? "Voices" : "Rhodes";
+        s = PAD_NAME[(unsigned)v < 6u ? v : 0];
+    else if (i == P_BINST)
+        s = INST_NAME[(unsigned)v < 5u ? v : 0];
     else if (i == P_MODE)
         s = EN_MODE_NAME[(unsigned)v < EN_NMODES ? v : 0];
     else if (i == P_ROOT)
@@ -453,7 +458,7 @@ typedef struct {
     float vib, pan;
     float hf;                                   /* a handoff's fade: 1 normal */
     uint8_t midi_note, hand;                    /* hand: 1 fading out of the old key, 2 into the new */
-    uint8_t voices;                             /* this breath's colour: 0 Rhodes, 1 Voices */
+    uint8_t voices;                             /* this breath's colour: P_PADTONE, 0 Rhodes, 1 Voices, 2.. BreatheFM's */
 } pad_t;
 static pad_t pad[EN_NPAD];
 static float pad_gate, pad_gain, pad_vol, bright, swell;
@@ -528,7 +533,7 @@ static void pad_breathe(pad_t *v, int i)        /* a new breath: its length, its
     if (en_playing && v->midi_note)
         midi(0x80, v->midi_note, 0);
     v->note = v->target;
-    v->voices = (uint8_t)(par[P_PADTONE] != 0);
+    v->voices = (uint8_t)par[P_PADTONE];
     v->midi_note = (uint8_t)v->target;
     if (en_playing)
         midi(0x90, v->midi_note, (uint32_t)(50.0f + 40.0f * v->peak));
@@ -543,7 +548,7 @@ static void pad_handoff(void)
     int i;
     for (i = 0; i < EN_NPAD; i++) {
         pad_t *v = &pad[i];
-        if (v->amp > 0.002f && ((float)v->midi_note != v->target || v->voices != (par[P_PADTONE] != 0)))
+        if (v->amp > 0.002f && ((float)v->midi_note != v->target || v->voices != par[P_PADTONE]))
             v->hand = 1;
         else if (!v->hand)
             v->note = v->target;
@@ -634,7 +639,7 @@ static float bass_vol, glide_k = 1.0f / (0.25f * EN_SR);      /* glide_k: 1 / th
 typedef struct {
     float cph, mph, cinc, minc, amp, adec, idx, idec, att, gl, gr;
     int32_t wait;
-    uint8_t on, note, loop;
+    uint8_t on, note, loop, played;             /* played: from the keys (its own level, not Bells') */
 } bell_t;
 static bell_t bell[NBELL];
 static float bell_vol, btone;
@@ -836,6 +841,20 @@ static void loop_pass(int l)                    /* the end of a pass: grow, prun
 static const float LOOP_IDX[EN_NLOOP] = {1.0f, 0.55f, 1.5f, 0.8f}, LOOP_DEC[EN_NLOOP] = {1.0f, 1.35f, 0.75f, 1.6f};
 static const int8_t LOOP_RAT[EN_NLOOP] = {0, 0, 1, -1};
 
+/* the bells' instruments (BreatheFM): two-operator FM, as the bells. The modulator's ratio, its depth (radians), how
+ * long its brightness lasts, how long the note rings (times the bell's) */
+typedef struct {
+    float ratio, idx, bright_s, ring, gain;     /* gain: as loud as the bell, though shorter */
+} inst_t;
+static const inst_t INST[5] = {
+    {0.0f, 0.0f, 0.0f, 1.0f, 1.0f},             /* Bell: AMB-1's own (the ratio by Bell tone) */
+    {1.0f, 2.2f, 0.35f, 0.75f, 1.7f},           /* Piano: 1:1, a bright strike that mellows */
+    {5.0f, 1.4f, 0.04f, 0.45f, 2.2f},           /* Kalimba: a tine's click and a short glow */
+    {4.0f, 1.6f, 0.06f, 0.3f, 1.8f},            /* Marimba: a mallet's knock, short */
+    {3.5f, 0.9f, 1.4f, 1.3f, 1.8f},             /* Glass: inharmonic, shimmering, long */
+};
+
+static int bell_played;                         /* the next bell_voice is played by hand */
 static void bell_voice(int l, int n, float vel, int32_t wait)
 {
     int i, best = 0, ri;
@@ -852,20 +871,27 @@ static void bell_voice(int l, int n, float vel, int32_t wait)
     if (v->on)
         midi(0x81, v->note, 0);
     v->on = 1;
+    v->played = (uint8_t)bell_played;
     v->note = (uint8_t)n;
     v->loop = (uint8_t)l;
     v->cph = v->mph = 0.0f;
     v->cinc = mtof((float)n) * (1.0f / EN_SR);
     ri = par[P_BTONE] * 5 / 101 + LOOP_RAT[l];
-    v->minc = v->cinc * RATIO[ri < 0 ? 0 : ri > 4 ? 4 : ri];
+    v->minc = v->cinc * (par[P_BINST] ? INST[par[P_BINST]].ratio : RATIO[ri < 0 ? 0 : ri > 4 ? 4 : ri]);
     v->amp = vel;
     t60 = 4.2f - (float)(n - 60) * 0.06f;       /* the low bells ring longer */
-    t60 = fm_clampf(t60, 1.6f, 5.0f) * LOOP_DEC[l];
+    t60 = fm_clampf(t60, 1.6f, 5.0f) * LOOP_DEC[l] * (par[P_BINST] ? INST[par[P_BINST]].ring : 1.0f);
     v->adec = fm_expf(-6.9f / (t60 * EN_SR));
     /* Bell tone: 0 a round, nearly pure tone; 100 a long metallic clang (index in radians, as turns) */
     const float bt = fm_clampf(btone + 0.006f * (float)par[P_MOOD], 0.0f, 1.0f);   /* Mood brightens the bells */
     v->idx = (0.15f + 6.5f * bt * bt) * LOOP_IDX[l] * (0.6f + 0.4f * vel) * (1.0f / FM_TWO_PI);
     v->idec = fm_expf(-6.9f / ((0.35f + 2.6f * bt) * EN_SR));
+    if (par[P_BINST]) {                         /* another instrument: its own brightness and how fast it fades */
+        const inst_t *in = &INST[par[P_BINST]];
+        v->idx = in->idx * (0.6f + 0.8f * bt) * (0.6f + 0.4f * vel) * (1.0f / FM_TWO_PI);
+        v->idec = fm_expf(-6.9f / (in->bright_s * (0.6f + 0.8f * bt) * EN_SR));
+        v->amp = vel * in->gain;
+    }
     v->att = 0.0f;
     p = (LOOP_PAN[l] + 1.0f) * (FM_PI / 4.0f);
     v->gl = fm_cosf(p);
@@ -1563,7 +1589,9 @@ static void drain(void)
         case C_REGROW: regrow(); break;
         case C_ENDR: gr_end = 1; break;
         case C_BELL:                             /* played: its loop's shade by the note, so they spread */
+            bell_played = 1;
             bell_voice(a % EN_NLOOP, a, 0.25f + 0.75f * (float)b * (1.0f / 127.0f), 0);
+            bell_played = 0;
             break;
         }
     }
@@ -1677,6 +1705,43 @@ static void render_pad(uint32_t n)
                 idx = (0.04f + 0.1f * bright * 0.01f + (0.1f + 0.25f * air_on) * br) * (1.0f + 0.4f * arcm);
                 shim = air_on * br * br * 0.55f;  /* Air: the octave and the twelfth bloom near the top of the inhale */
             }
+            if (v->voices >= 2) {                /* BreatheFM's colours: two oscillators a few cents apart */
+                float a = 0.0f, b = 0.0f;
+                switch (v->voices) {
+                case 2:                          /* Choir: a voice's first six harmonics, "ah", on each */
+                    a = sine(p0) + 0.62f * sine(2.0f * p0) + 0.5f * sine(3.0f * p0) + 0.36f * sine(4.0f * p0) +
+                        0.14f * sine(5.0f * p0) + 0.09f * sine(6.0f * p0);
+                    b = sine(p1) + 0.62f * sine(2.0f * p1) + 0.5f * sine(3.0f * p1) + 0.36f * sine(4.0f * p1);
+                    x = (a + b) * 0.42f;
+                    break;
+                case 3:                          /* Strings: two saws, an ensemble; the pad's low-pass softens them */
+                    x = (blep_saw(p0, v->inc[0]) + blep_saw(p1, v->inc[1])) * 0.75f;
+                    break;
+                case 4: {                        /* Glass: FM at 2:1, brightening with the breath */
+                    float m = sine(2.0f * p0) * (idx * 1.6f + 0.05f);
+                    x = (sine(p0 + m + 2.0f) + 0.25f * sine(3.0f * p1)) * 1.05f;   /* + 2 turns: positive */
+                    break;
+                }
+                default:                         /* Warm: a soft organ, the sine with a little of its second and third */
+                    a = sine(p0) + 0.3f * sine(2.0f * p0) + 0.12f * sine(3.0f * p0);
+                    b = sine(p1) + 0.3f * sine(2.0f * p1);
+                    x = (a + b) * 0.6f;
+                    break;
+                }
+                if (shim > 0.001f)
+                    x += shim * (0.5f * sine(2.0f * p0 + 0.25f) + 0.3f * sine(3.0f * p0));
+                p0 += v->inc[0];
+                if (p0 >= 1.0f)
+                    p0 -= 1.0f;
+                p1 += v->inc[1];
+                if (p1 >= 1.0f)
+                    p1 -= 1.0f;
+                amp += (tgt - amp) * 0.01f;
+                x *= amp;
+                padl[j] += x * gl;
+                padr[j] += x * gr;
+                continue;
+            }
             if (!v->voices) {                    /* FM, the modulator at the carrier's pitch: a Rhodes */
                 float m = sine(p0) * idx;
                 x = (sine(p0 + m + 1.0f) + 0.12f * sine(2.0f * p0)) * 1.2f;   /* one carrier: no beating */
@@ -1768,6 +1833,7 @@ static void render_bells(uint32_t n)
     for (i = 0; i < NBELL; i++) {
         bell_t *v = &bell[i];
         float cph = v->cph, mph = v->mph, amp = v->amp, idx = v->idx, att = v->att;
+        const float gv = v->played ? 0.4f : g;  /* a played bell: its own level, whatever Bells is */
         uint32_t j = 0;
         if (!v->on)
             continue;
@@ -1782,7 +1848,7 @@ static void render_bells(uint32_t n)
         for (; j < n; j++) {
             float m = sine(mph) * idx, x;
             float p = cph + m + 4.0f;            /* + 4 turns: positive for the table */
-            x = sine(p) * amp * att * g;
+            x = sine(p) * amp * att * gv;
             mixl[j] += x * v->gl;
             mixr[j] += x * v->gr;
             rsend[j] += x * 0.7f;

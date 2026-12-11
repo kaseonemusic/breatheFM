@@ -53,7 +53,8 @@ enum {
     P_ECHO, P_ETIME, P_REVERB, P_SIZE,                /* space */
     P_BRIGHT, P_SWELL, P_BTONE, P_MOTION,             /* tone */
     P_TUNE, P_MIDI, P_TEMPO, P_ROOT, P_MODE, P_BOCT,  /* setup, panel encoders, bell octave */
-    P_PADTONE,                                        /* the pad's colour, set by the piece: Rhodes, Voices */
+    P_PADTONE,                                        /* the pad's colour, set by the piece: Rhodes, Voices, Choir, Strings,
+                                                       * Glass, Warm (BreatheFM's four after AMB-1's two) */
     P_BASSOCT, P_GLIDE, P_FIFTH,                      /* bass: its octave, its glide, how often it leans on the fifth */
     P_SWING, P_HATS,                                  /* pulse: swing, the hats' colour */
     P_SESSION, P_BPAT, P_BSWELL, P_BDIP, P_BSHAPE,    /* the Breath Grid: session, pattern, the pad's swell, its dip, its shape */
@@ -65,6 +66,7 @@ enum {
     P_MOOD, P_RCHANGE, P_MORPH,                       /* mood (dark..bright); between rounds: the same, new chords, a new piece; how
                                                        * long a change of piece takes (instant, or bars) */
     P_BINLVL, P_BINCAR, P_BINSTATE, P_BINMOVE,        /* binaural: level (0 off), carrier (Hz), state (the beat), movement */
+    P_BINST,                                          /* the bells' instrument: Bell, Piano, Kalimba, Marimba, Glass */
     P_NPARAMS
 };
 typedef struct {

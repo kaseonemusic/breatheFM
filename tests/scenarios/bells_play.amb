@@ -1,6 +1,7 @@
 # the Bells page: the keys play the bells (key 0 is F4 with Octave 0), a MIDI keyboard too; the scale stays.
 # Elsewhere the keys still add and take out notes. And Hats the other way up: the knob up, the engine's Hats down
 wait 300
+tap PLAY                 # BreatheFM: silent until PLAY
 tap ARP
 wait 100
 expect view 2

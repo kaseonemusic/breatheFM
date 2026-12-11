@@ -1,5 +1,6 @@
 # the pieces: PRESETS picks one, each remembers its settings, SAVE held resets one, all saved
 wait 500
+tap PLAY                 # BreatheFM: silent until PLAY
 expect piece 0
 # Garden's pad down (the Pad page: ENV)
 tap ENV
