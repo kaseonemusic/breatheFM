@@ -925,7 +925,7 @@ static void draw_help(void)
  * minute, the breaths left in the round, the eight bars of the phrase, the time. Right: the Seed of Life, folded
  * into one circle at the bottom of the exhale and opening into its seven as the breath comes in: gold in, sky out,
  * aqua held; when free, the Flower's outline at rest */
-static void ring(float cx, float cy, float r, float w, uint16_t c)   /* an anti-aliased circle's line */
+static void seed_ring(float cx, float cy, float r, float w, uint16_t c)   /* an anti-aliased circle's line */
 {
     int32_t x0 = (int32_t)fm_floorf(cx - r - w - 1.0f), x1 = (int32_t)(cx + r + w + 1.0f);
     int32_t y0 = (int32_t)fm_floorf(cy - r - w - 1.0f), y1 = (int32_t)(cy + r + w + 1.0f), x, y;
@@ -944,13 +944,13 @@ static void draw_seed(float lv, int dir)
     int i;
     float r, d;
     uint16_t c = dir == BG_HELD ? K_FROST : dir == BG_OUT ? K_PAD : K_ACC;
-    ring(GX, GY, 45.0f, 1.0f, K_LINE);                      /* the bounding circle */
+    seed_ring(GX, GY, 45.0f, 1.0f, K_LINE);                      /* the bounding circle */
     if (lv < 0.0f) {                                        /* free: the Flower at rest */
         for (i = 0; i < 6; i++)
-            ring(GX + 15.0f * fm_cosf((float)i * (FM_PI / 3.0f)), GY + 15.0f * fm_sinf((float)i * (FM_PI / 3.0f)),
+            seed_ring(GX + 15.0f * fm_cosf((float)i * (FM_PI / 3.0f)), GY + 15.0f * fm_sinf((float)i * (FM_PI / 3.0f)),
                  15.0f, 1.0f, K_PAD_T);
-        ring(GX, GY, 15.0f, 1.0f, K_PAD_T);
-        ring(GX, GY, 30.0f, 1.0f, K_PAD_T);
+        seed_ring(GX, GY, 15.0f, 1.0f, K_PAD_T);
+        seed_ring(GX, GY, 30.0f, 1.0f, K_PAD_T);
         return;
     }
     lv = fm_clampf(lv, 0.0f, 1.0f);
@@ -959,11 +959,11 @@ static void draw_seed(float lv, int dir)
     disc(GX, GY, r * 0.32f * lv + 2.0f, c);                 /* the seed at the centre */
     for (i = 0; i < 6; i++) {
         float a = (float)i * (FM_PI / 3.0f) - FM_PI * 0.5f;
-        ring(GX + d * fm_cosf(a), GY + d * fm_sinf(a), r, 1.3f, c);
+        seed_ring(GX + d * fm_cosf(a), GY + d * fm_sinf(a), r, 1.3f, c);
     }
-    ring(GX, GY, r, 1.3f, c);
+    seed_ring(GX, GY, r, 1.3f, c);
     if (lv > 0.85f)                                         /* the top: its outer circle */
-        ring(GX, GY, 2.0f * r, 1.0f, mix(K_LINE, c, (int)((lv - 0.85f) * 106.0f)));
+        seed_ring(GX, GY, 2.0f * r, 1.0f, mix(K_LINE, c, (int)((lv - 0.85f) * 106.0f)));
 }
 
 static void draw_breath(void)
