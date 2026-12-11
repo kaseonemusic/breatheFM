@@ -79,25 +79,25 @@ static const char *vlabel(int v, int i)
     return v == V_BREATH && bg_template(proj.par[P_SESSION]) ? SESSION_LABEL[i] : KNOB_LABEL[v][i];
 }
 
-/* the screen's colours: BreatheFM's, after SAMSARA's (Tomorrow's Man): a night indigo, gold for the text and the
- * breath, a pale sky for the pad and the exhale, a cool aqua for a held breath. Each layer has a dark tint for
- * the shapes at rest */
-#define K_BG RGB(12, 26, 74)
-#define K_PANEL RGB(22, 42, 104)
-#define K_LINE RGB(50, 74, 138)
-#define K_DIM RGB(132, 150, 196)
-#define K_TEXT RGB(244, 218, 146)
-#define K_ACC RGB(234, 180, 60)          /* the accent: the page, the knob being turned, a message's word */
-#define K_BELL RGB(246, 202, 84)
-#define K_BELL_T RGB(98, 88, 76)
-#define K_PAD RGB(168, 200, 242)
-#define K_PAD_T RGB(44, 70, 128)
-#define K_PULSE RGB(198, 142, 46)
-#define K_PULSE_T RGB(72, 64, 70)
-#define K_BASS RGB(78, 128, 208)
-#define K_BASS_T RGB(30, 54, 116)
-#define K_FROST RGB(116, 204, 222)
-#define K_FROST_T RGB(36, 82, 116)
+/* the screen's colours: Explore With Casey's (its site: near-black #2C2C2C, stone #9B9277, cream #E9E5E1, orange
+ * #EA4513). Dark greys behind; cream for the text, stone for what's quieter; deep orange for the accent and the
+ * inhale, light stone for the exhale, cream for a held breath. Each layer has a dark tint for the shapes at rest */
+#define K_BG RGB(30, 30, 30)
+#define K_PANEL RGB(44, 44, 44)
+#define K_LINE RGB(72, 69, 62)
+#define K_DIM RGB(155, 146, 119)
+#define K_TEXT RGB(233, 229, 225)
+#define K_ACC RGB(234, 69, 19)           /* the accent: the page, the knob being turned, a message's word */
+#define K_BELL RGB(240, 128, 72)
+#define K_BELL_T RGB(88, 56, 42)
+#define K_PAD RGB(200, 192, 168)
+#define K_PAD_T RGB(66, 63, 56)
+#define K_PULSE RGB(155, 146, 119)
+#define K_PULSE_T RGB(58, 56, 50)
+#define K_BASS RGB(190, 84, 36)
+#define K_BASS_T RGB(72, 46, 36)
+#define K_FROST RGB(233, 229, 225)
+#define K_FROST_T RGB(84, 80, 74)
 
 static struct {
     uint8_t view;
@@ -1147,7 +1147,7 @@ static void draw_breath(void)
     if (!(tmpl || endless || proj.par[P_BPAT])) {
         cv_text(10, 22, &FONT_L, "FREE", K_DIM);
         cv_text(10, 62, &FONT_XS, "SESSION: KNOB 1", K_DIM);
-        cv_text(10, 78, &FONT_XS, "BREATH: KNOB 2", K_DIM);
+        cv_text(10, 78, &FONT_XS, "PATTERN: KNOB 2", K_DIM);
         return;
     }
     {   /* the block, big (a round with its number) */
