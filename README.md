@@ -8,7 +8,7 @@ hold, recovery, space and integration, every change on an 8-bar line.
 sounds, the pages and the platform are AMB-1's. BreatheFM adds the breath: the session engine, the pad rising
 and falling with the breath, Ocean and Voice breath sounds, the tide, and the breath pages.
 
-- **Try it in your browser:** the GitHub Pages site of this repository (built on every push)
+- **Try it in your browser:** <https://kaseonemusic.github.io/breatheFM/> (built on every push)
 - **Working notes:** [docs/BREATHGRID.md](docs/BREATHGRID.md)
 - **AMB-1's own README:** [docs/AMB-1-README.md](docs/AMB-1-README.md)
 

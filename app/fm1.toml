@@ -11,7 +11,7 @@ include = ["dsp"]
 o2 = ["dsp/amb.c", "dsp/breathgrid.c"]   # the engine and the Breath Grid, at -O2
 # the site
 tagline = "Generative breathwork sessions for the FM-1"
-repo = "https://github.com/explorewithcasey/breathefm"   # placeholder until the fork is on GitHub
+repo = "https://github.com/kaseonemusic/breatheFM"
 licence = "MPL-2.0"
 credits = "A fork of AMB-1 by Charles Vestal. Built on fm1-base and felucca-bsp, from Felucca by Leo Kuroshita (Hügelton Instruments)."
 
