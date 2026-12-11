@@ -3,7 +3,7 @@
 wait 200
 listen
 wait 100
-said Breath page: Session Off, Breath Free, Breaths Always, Break 16 bars. Piece Garden, D Dorian, tempo 72, growing
+said Breath page: Session Off, Pattern Free, Round Always, Break 16 bars. Piece Garden, D Dorian, tempo 60, growing
 # (the garden follows, queued: the chord, how far to the next, the scale from the root up)
 listen
 where
@@ -24,8 +24,8 @@ wait 300
 said Lights Keys
 spin K4 -1
 wait 300
-# SELECT turns the pages (BreatheFM: the Tide is between the Space and Setup)
-turn SELECT -2
+# SELECT turns the pages
+turn SELECT -1
 wait 300
 said Space page: Echo 45, Echo time 1 bar, Reverb 65, Size 80
 spin K2 -1
@@ -46,7 +46,7 @@ press HOME
 turn SELECT 2 200
 release HOME
 wait 300
-said Tempo 74
+said Tempo 62
 # the keys: a note out of the scale and back in; the root stays
 tapkey w1
 said REMOVED G
@@ -64,11 +64,11 @@ said MODE Phrygian
 turn ALGO -1
 said MODE Dorian
 turn PRESET 1
-said PIECE Departures, C# Ionian, tempo 60
+said PIECE Departures, C# Ionian, tempo 62
 wait 300
 unsaid Level
 turn PRESET -1
-said PIECE Garden, D Dorian, tempo 74
+said PIECE Garden, D Dorian, tempo 62
 wait 300
 # the buttons' messages, said once
 tap REC
@@ -113,7 +113,7 @@ midi FC 00 00
 wait 300
 said RESTING
 wait 1000
-said Tempo 74
+said Tempo 62
 # WHERE: everything again
 where
-said Garden page: Tempo 74, Evolve 35, Motion 50, Drift 1 minute 8 seconds. Piece Garden, D Dorian, resting
+said Garden page: Tempo 62, Evolve 35, Motion 50, Drift 1 minute 8 seconds. Piece Garden, D Dorian, resting

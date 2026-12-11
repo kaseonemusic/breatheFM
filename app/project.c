@@ -4,12 +4,12 @@
  * defaults. Part of the unity build, after app.h.
  *
  * The pieces (their recipes are the engine's, en_piece): each keeps its own settings as you leave it;
- * Tune and MIDI out are global. */
+ * Tune and MIDI out are global, and in BreatheFM the tempo and everything of the breath (amb.h EN_PLAYER_PAR). */
 project_t proj;
 
 const char *piece_name(int i) { return en_piece_name(i); }
 
-static int global_par(int p) { return p == P_TUNE || p == P_MIDI; }
+static int global_par(int p) { return EN_PLAYER_PAR(p); }   /* BreatheFM: the breath and the tempo too */
 
 static void recipe(int i, slot_t *s) { en_piece(i, s->par, &s->pool); }
 

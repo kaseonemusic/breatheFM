@@ -16,9 +16,11 @@ and falling with the breath, Ocean and Voice breath sounds, the tide, and the br
 
 | | |
 |---|---|
-| HOME | **Breath**: Session, Breath (the pattern), Breaths (a round, without a session), Break. Again: AMB-1's Garden |
+| HOME | **Breath**: Session, Pattern, Round (breaths in a round), Break; with a session: Session, Mood, Binaural, State. Again: AMB-1's Garden |
 | ENV | The Pad. Again: **Breathing**: Sound (Pad, Ocean, Voice), Level, Dip, Air |
-| GLO | Setup. Again: **Tide**: Tide (Round or bars), Depth, Shape (Breath, V, U), Clock in (As sent, Half) |
+| ARP | The Bells. Again: **Journey**: Mood, Rounds (Same, Chords, Piece), Morph (a new piece over bars), Shape |
+| FX | The Space. Again: **Binaural**: Level, Carrier (Hz), State (Delta to Gamma), Movement |
+| GLO | Setup. Again: **Tide**: Tide (Round or bars), Depth, Swell, Clock in (As sent, Half) |
 | REC | In a round: ends it on the breath (in, a pause, a long out). Otherwise Freeze |
 | SELECT | Steps through all the pages, starting from Breath |
 

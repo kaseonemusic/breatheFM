@@ -1,0 +1,21 @@
+# T2 Two Round Reset (15:28): Rounds on Piece (a new piece after each round, a 16-bar morph through the hold),
+# binaural on (50, 528 Hz, Theta 6, Movement 40: the beat sinks to 4 Hz in the holds), the pad carrying the breath
+# params: 28 Session 43 Rounds 44 Morph 45 Binaural 46 Carrier 47 State 48 Movement
+wait 100
+par 18 60
+par 19 9
+par 20 1
+par 16 16
+par 43 2
+par 44 2
+par 45 50
+par 46 8
+par 47 2
+par 48 40
+par 28 2
+wav session_journey_demo.wav
+wait 930000
+wavstop
+expect piece 2
+expect par18 60
+expect peak_db_max -0.5

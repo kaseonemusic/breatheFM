@@ -28,7 +28,7 @@ New parameters (after AMB-1's, so its pieces are unchanged; the player's, not th
 | 29 | Breath | Free, 4/8, 2/4, 4/4, 2/2, 1/1, .5/.5 | the pattern when no session runs |
 | 30 | Swell | 0..100 | how high the inhale takes the pad |
 | 31 | Dip | 0..100 | how much the pad breathes: how far the exhale lets it fall (0: the pad sits still; 100: to silence). The same whatever the Sound |
-| 40 | Breaths | Always, 10..80 | no session: the breaths in a round |
+| 40 | Round (Breaths) | Always, 10..80 | no session: the breaths in a round |
 | 41 | Break | 8..48 bars | no session: the break after a round (then to the next 8-bar line) |
 | 32 | Shape | Breath, V, U | Breath (default): matched to Casey's own 4/4 breath, an onset at the start of the inhale, a rise to the top, then straight down through the exhale. V: straight lines. U: rounded over the top (soft, hard to follow) |
 | 33 | Sound | Pad, Ocean, Voice | what carries the breath. Pad: the pad alone. Ocean: a wave in on the inhale, its wash out on the exhale, quiet through holds. Voice: a breath after Casey's (a nasal hiss in, a "haa" out), silent through holds. The pad breathes as much as Dip says, apart from this |
@@ -103,6 +103,26 @@ then stays at 40) and 16 bars of space, until stopped.
   free.
 - Pages now: Breath (Session, Breath, Breaths, Break), Breathing (Sound, Level, Dip, Air), Tide (Tide, Depth, Shape,
   Clock in). Swell and Tide on (Moves) keep their defaults (85, Breath) off the panel.
+
+## Milestone 4: the journey, binaural, the morph (done)
+
+- **The tempo and the breath are the player's.** A new piece no longer brings its own tempo, or resets the
+  session or pattern (amb.h EN_PLAYER_PAR). The default tempo is 60. A session is restarted only when it is
+  changed, not when its value is sent again.
+- **Morph** (Journey page): a new piece over 8 to 64 bars (or at once). The space and tone glide; the bells, the
+  bass and the pulse each fade out, take the new settings and fade back in, one after another; the pad glides and
+  never fades out (it may be carrying the breath). Halfway: the new key and scale, and fresh bell loops.
+- **Rounds** (Journey): Same (one sound through the journey), Chords (new chords as each round ends), Piece (the
+  next piece as each round ends, by the morph, through the hold that follows).
+- **Mood** (Journey; and on the Breath page with a session): darker to brighter, the pad's filter and the bells.
+- **Binaural** (FX twice): Level (0 off; 50 about 24 dB under the music), Carrier (111, 136.1, 174, 222, 264, 396,
+  432, 444, 528, 639, 741 Hz), State (Delta 2, Theta 4, Theta 6, Alpha 8, Alpha 10, Beta 16, Gamma 40), Movement
+  (a slow swell over 8 bars and a few cents' drift of the carrier). It glides on a change, sinks to 4 Hz in a
+  release, hold, recovery or close, and comes back. Dry, left the carrier, right the carrier plus the beat.
+  Headphones only.
+- **The Breath page with a session:** Session, Mood, Binaural, State. Without one: Session, Pattern, Round,
+  Break.
+- Labels: Pattern (was Breath), Round (was Breaths).
 
 ## Trying it in the simulator
 

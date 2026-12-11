@@ -1,0 +1,20 @@
+# a session's own Breath page (Session, Mood, Binaural, State), the binaural on the screen, the Journey page
+# (ARP twice) and the Binaural page (FX twice)
+wait 300
+par 18 60
+par 45 50
+par 47 2
+spin K1 2
+wait 90000
+expect view 7
+shot session_breath.png
+tap ARP
+tap ARP
+wait 300
+expect view 10
+shot journey.png
+tap FX
+tap FX
+wait 300
+expect view 11
+shot binaural.png

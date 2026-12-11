@@ -62,6 +62,9 @@ enum {
     P_AIR,                                            /* the pad's air: overtones and brightness that bloom on the inhale */
     P_CLKDIV,                                         /* MIDI clock in: as it comes, or halved (a 120 clock for a 60 breath) */
     P_BROUND, P_BBREAK,                               /* no session: breaths a round (Always, 10..80), the break between (bars) */
+    P_MOOD, P_RCHANGE, P_MORPH,                       /* mood (dark..bright); between rounds: the same, new chords, a new piece; how
+                                                       * long a change of piece takes (instant, or bars) */
+    P_BINLVL, P_BINCAR, P_BINSTATE, P_BINMOVE,        /* binaural: level (0 off), carrier (Hz), state (the beat), movement */
     P_NPARAMS
 };
 typedef struct {
@@ -114,6 +117,9 @@ extern volatile float en_pad_amp[EN_NPAD];     /* and how loud */
 
 /* the Breath Grid (breathgrid.h): where the session is, and the breath's level (-1: the pad breathes free) */
 #define EN_NPIECE_PARAMS P_SESSION              /* the pieces' recipes stop here; the Breath Grid's are the player's */
+#define EN_PLAYER_PAR(p) ((p) == P_TUNE || (p) == P_MIDI || (p) == P_TEMPO || (p) >= EN_NPIECE_PARAMS)
+                                               /* the player's, kept when the piece changes: BreatheFM's breath and its tempo */
+extern volatile float en_bin_beat;             /* the binaural beat now (Hz): it glides, and to 4 in a hold */
 extern volatile uint8_t en_bg_kind, en_bg_pat, en_bg_round;
 extern volatile float en_bg_bar, en_bg_left, en_bg_level, en_bg_tide;
 extern volatile uint8_t en_bg_dir;              /* breathgrid.h BG_IN, BG_OUT, BG_HELD, BG_FREE */

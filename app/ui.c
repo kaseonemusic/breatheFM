@@ -19,13 +19,15 @@
 /* the pages, one a layer (a button each). BreatheFM's three breath pages share a button with one of AMB-1's: a
  * second press goes to the other (HOME: Breath, Garden; ENV: Pad, Breathing; GLO: Setup, Tide). SELECT steps
  * through them in VIEW_ORDER */
-enum { V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SETUP, V_BREATH, V_BPAD, V_TIDE, NVIEWS };
+enum { V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SETUP, V_BREATH, V_BPAD, V_TIDE, V_JOURNEY, V_BIN,
+       NVIEWS };
 static const char *const VIEW_NAME[NVIEWS] = {"Garden", "Pad", "Bells", "Bass", "Pulse", "Space", "Setup",
-                                              "Breath", "Breathing", "Tide"};
-static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_ENV, B_ARP, B_LFO, B_SEQ, B_FX, B_GLO, B_HOME, B_ENV, B_GLO};
-static const uint8_t VIEW_ORDER[NVIEWS] = {V_BREATH, V_GARDEN, V_PAD, V_BPAD, V_BELLS, V_BASS, V_PULSE, V_SPACE,
-                                           V_TIDE, V_SETUP};
-static const uint8_t VIEW_FIRST[NVIEWS] = {0, 1, 1, 1, 1, 1, 1, 1, 0, 0};   /* 1: its button's first page (else its second) */
+                                              "Breath", "Breathing", "Tide", "Journey", "Binaural"};
+static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_ENV, B_ARP, B_LFO, B_SEQ, B_FX, B_GLO, B_HOME, B_ENV, B_GLO,
+                                         B_ARP, B_FX};
+static const uint8_t VIEW_ORDER[NVIEWS] = {V_BREATH, V_BPAD, V_BIN, V_JOURNEY, V_TIDE, V_GARDEN, V_PAD, V_BELLS,
+                                           V_BASS, V_PULSE, V_SPACE, V_SETUP};
+static const uint8_t VIEW_FIRST[NVIEWS] = {0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0};   /* 1: its button's first page (else its second) */
 #define BREATH_VIEW(v) ((v) >= V_BREATH)
 static int view_pos(int v)                     /* where a page is in VIEW_ORDER */
 {
@@ -47,7 +49,9 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {P_ROOT, P_TUNE, P_MIDI, K_LEDS},
     {P_SESSION, P_BPAT, P_BROUND, P_BBREAK},
     {P_BSOUND, P_BSLEVEL, P_BDIP, P_AIR},
-    {P_BLFO, P_BLDEPTH, P_BSHAPE, P_CLKDIV},
+    {P_BLFO, P_BLDEPTH, P_BSWELL, P_CLKDIV},
+    {P_MOOD, P_RCHANGE, P_MORPH, P_BSHAPE},
+    {P_BINLVL, P_BINCAR, P_BINSTATE, P_BINMOVE},
 };
 static const char *const KNOB_LABEL[NVIEWS][4] = {
     {"Tempo", "Evolve", "Motion", "Drift"},
@@ -57,10 +61,23 @@ static const char *const KNOB_LABEL[NVIEWS][4] = {
     {"Level", "Hits", "Swing", "Hats"},
     {"Echo", "Echo time", "Reverb", "Size"},
     {"Root", "Tune", "MIDI out", "Lights"},
-    {"Session", "Breath", "Breaths", "Break"},
+    {"Session", "Pattern", "Round", "Break"},
     {"Sound", "Level", "Dip", "Air"},
-    {"Tide", "Depth", "Shape", "Clock in"},
+    {"Tide", "Depth", "Swell", "Clock in"},
+    {"Mood", "Rounds", "Morph", "Shape"},
+    {"Level", "Carrier", "State", "Movement"},
 };
+/* the Breath page with a session running: the session's own knobs (no pattern or round of its own) */
+static const uint8_t SESSION_KNOB[4] = {P_SESSION, P_MOOD, P_BINLVL, P_BINSTATE};
+static const char *const SESSION_LABEL[4] = {"Session", "Mood", "Binaural", "State"};
+static int vknob(int v, int i)
+{
+    return v == V_BREATH && proj.par[P_SESSION] > 0 ? SESSION_KNOB[i] : VIEW_KNOB[v][i];
+}
+static const char *vlabel(int v, int i)
+{
+    return v == V_BREATH && proj.par[P_SESSION] > 0 ? SESSION_LABEL[i] : KNOB_LABEL[v][i];
+}
 
 /* the screen's colours: BreatheFM's, after SAMSARA's (Tomorrow's Man): a night indigo, gold for the text and the
  * breath, a pale sky for the pad and the exhale, a cool aqua for a held breath. Each layer has a dark tint for
@@ -225,9 +242,12 @@ static void knob_text(int k, char *b)
     }
 }
 
+static void morph_finish(void);
 static void knob_set(int k, int v)
 {
     int lo, hi;
+    if (k < EN_NPIECE_PARAMS && !EN_PLAYER_PAR(k))
+        morph_finish();                          /* a knob of the piece turned: the morph lands now */
     if (k == K_CPU || k == K_NONE)
         return;
     knob_range(k, &lo, &hi);
@@ -303,12 +323,132 @@ static void set_mode(int m)
     mark_dirty();
 }
 
+/* ---------------------------------------------------------------- morph --- */
+/* A new piece over Morph's bars (BreatheFM), not at once: the space and tone settings glide all the way; the
+ * layers change one after another, each fading out, taking its new settings and fading back in (the bells first,
+ * then the bass, the pulse, and the pad last; the pad never fades out, as it may be carrying the breath: it glides,
+ * and changes colour by its own crossfade). Halfway, the new key and scale, and fresh bell loops while the bells
+ * are silent. The tempo and the breath are the player's and don't change (amb.h EN_PLAYER_PAR) */
+static struct {
+    uint8_t on, mid;
+    uint32_t t0, len;
+    int16_t from[P_NPARAMS], sent[P_NPARAMS];
+} mo;
+enum { ML_BELLS, ML_BASS, ML_PULSE, ML_PAD, ML_NONE };
+static int morph_layer(int p)
+{
+    switch (p) {
+    case P_BELLS: case P_DENSITY: case P_BTONE: case P_BOCT: return ML_BELLS;
+    case P_BASS: case P_BASSOCT: case P_GLIDE: case P_FIFTH: return ML_BASS;
+    case P_PULSE: case P_HITS: case P_SWING: case P_HATS: return ML_PULSE;
+    case P_PAD: case P_SWELL: case P_PADTONE: return ML_PAD;
+    default: return ML_NONE;
+    }
+}
+static int morph_discrete(int p)
+{
+    return p == P_ETIME || p == P_ROOT || p == P_MODE || p == P_BOCT || p == P_BASSOCT || p == P_PADTONE;
+}
+static void morph_send(int p, int v)
+{
+    if (mo.sent[p] != v) {
+        mo.sent[p] = (int16_t)v;
+        en_set(p, v);
+    }
+}
+static void morph_finish(void)
+{
+    if (!mo.on)
+        return;
+    mo.on = 0;
+    project_apply();
+    if (!mo.mid) {
+        en_seed(plat_ms());
+        en_regrow();
+    }
+}
+static void morph_step(void)
+{
+    static const float START[4] = {0.0f, 0.15f, 0.3f, 0.5f};   /* each layer's turn: half the morph long */
+    float u;
+    int p;
+    if (!mo.on)
+        return;
+    u = (float)(plat_ms() - mo.t0) / (float)mo.len;
+    if (u >= 1.0f) {
+        morph_finish();
+        return;
+    }
+    if (!mo.mid && u >= 0.5f) {                  /* halfway: the key, the scale, fresh bell loops */
+        mo.mid = 1;
+        en_set(P_ROOT, proj.par[P_ROOT]);
+        en_set(P_MODE, proj.par[P_MODE]);
+        en_pool(proj.pool);
+        en_seed(plat_ms());
+        en_regrow();
+    }
+    for (p = 0; p < EN_NPIECE_PARAMS; p++) {
+        int a = mo.from[p], b = proj.par[p], l = morph_layer(p), v;
+        if (EN_PLAYER_PAR(p) || p == P_ROOT || p == P_MODE)
+            continue;
+        if (l == ML_NONE || l == ML_PAD) {       /* the space, the tone, the pad: a glide (a switch halfway) */
+            float w = l == ML_PAD ? fm_clampf((u - START[ML_PAD]) * 2.0f, 0.0f, 1.0f) : u;
+            v = morph_discrete(p) ? (w < 0.5f ? a : b) : a + (int)((float)(b - a) * w + (b > a ? 0.5f : -0.5f));
+        } else {                                 /* a layer: out, its new settings, back in */
+            float w = fm_clampf((u - START[l]) * 2.0f, 0.0f, 1.0f);
+            if (p == P_BELLS || p == P_BASS || p == P_PULSE)
+                v = w < 0.5f ? (int)((float)a * (1.0f - 2.0f * w)) : (int)((float)b * (2.0f * w - 1.0f));
+            else
+                v = w < 0.5f ? a : b;
+        }
+        morph_send(p, v);
+    }
+}
+static void morph_to(int i)                      /* piece i, over Morph's bars (Instant: at once) */
+{
+    static const uint8_t BARS[5] = {0, 8, 16, 32, 64};
+    int16_t cur[P_NPARAMS];
+    int p, bars = BARS[(unsigned)proj.par[P_MORPH] < 5u ? proj.par[P_MORPH] : 0];
+    morph_finish();
+    for (p = 0; p < P_NPARAMS; p++)
+        cur[p] = proj.par[p];
+    project_piece(i);
+    if (!bars || !en_playing) {
+        project_apply();
+        en_seed(plat_ms());
+        en_regrow();
+        return;
+    }
+    for (p = 0; p < P_NPARAMS; p++)
+        mo.from[p] = mo.sent[p] = cur[p];
+    mo.on = 1;
+    mo.mid = 0;
+    mo.t0 = plat_ms();
+    mo.len = (uint32_t)bars * 4u * 60000u / (uint32_t)(proj.par[P_TEMPO] > 0 ? proj.par[P_TEMPO] : 60);
+    morph_step();
+}
+
+/* between rounds (Journey, Rounds): as a round ends (its release, or the close), new chords or the next piece,
+ * so each round sounds of its own; Same: the whole journey one sound */
+static uint8_t rc_kind;
+static void round_change(void)
+{
+    uint8_t k = en_bg_kind;
+    if (k != rc_kind && (k == BG_RELEASE || k == BG_CLOSE) && (rc_kind == BG_ROUND || rc_kind == BG_DROPIN)) {
+        if (proj.par[P_RCHANGE] == 1) {
+            en_seed(plat_ms());
+            en_next();
+        } else if (proj.par[P_RCHANGE] == 2) {
+            morph_to(proj.piece + 1);
+            say_as("NEXT PIECE", piece_name(proj.piece), 0);
+        }
+    }
+    rc_kind = k;
+}
+
 static void set_piece(int i)                    /* the piece playing kept as it is; piece i as it was left */
 {
-    project_piece(i);
-    project_apply();
-    en_seed(plat_ms());
-    en_regrow();
+    morph_to(i);
     say_as("PIECE", piece_name(proj.piece), 0);
     sp_piece();                                  /* a screen reader: the piece with its key and tempo */
     mark_dirty();
@@ -488,7 +628,7 @@ static void input(void)
     }
     for (i = 0; i < 4; i++)
         if ((e = plat_enc(EN_K1 + (int)i)) != 0) {
-            turn(EN_K1 + (int)i, VIEW_KNOB[ui.view][i], e);
+            turn(EN_K1 + (int)i, vknob(ui.view, (int)i), e);
             ui.touched = (int8_t)i;
             ui.touch_until = plat_ms() + 1200u;
             ui.act_t = ui.turn_t = plat_ms();
@@ -888,12 +1028,12 @@ static int help_lines(int b, const char *l[HELP_LINES])
     int n = 0;
 #define L(t) (l[n++] = (t))
     switch (b) {
-    case B_HOME: L("BREATH: SESSION, BREATH,"); L(" BREATHS, BREAK"); L("AGAIN: THE GARDEN"); L("+ SELECT: TEMPO"); break;
+    case B_HOME: L("BREATH: SESSION, PATTERN,"); L(" ROUND, BREAK (A SESSION: MOOD,"); L(" BINAURAL, STATE). AGAIN: GARDEN"); L("+ SELECT: TEMPO"); break;
     case B_ENV: L("THE PAD: LEVEL, SWELL,"); L(" BRIGHT, COLOUR"); L("AGAIN: BREATHING"); break;
-    case B_ARP: L("THE BELLS"); L("LEVEL, DENSITY, TONE,"); L("OCTAVE"); break;
+    case B_ARP: L("THE BELLS: LEVEL, DENSITY,"); L(" TONE, OCTAVE"); L("AGAIN: THE JOURNEY: MOOD,"); L(" ROUNDS, MORPH, SHAPE"); break;
     case B_LFO: L("THE BASS"); L("LEVEL, OCTAVE, GLIDE, FIFTH"); break;
     case B_SEQ: L("THE PULSE"); L("LEVEL, HITS, SWING, HATS"); break;
-    case B_FX: L("THE SPACE"); L("ECHO, ECHO TIME, REVERB,"); L("SIZE"); break;
+    case B_FX: L("THE SPACE: ECHO, ECHO TIME,"); L(" REVERB, SIZE"); L("AGAIN: BINAURAL"); break;
     case B_GLO: L("SETUP: ROOT, TUNE,"); L(" MIDI OUT, LIGHTS"); L("AGAIN: THE TIDE"); break;
     case B_EDIT: L("THE NEXT CHORD,"); L("ON THE NEXT BAR"); break;
     case B_REC: L("IN A ROUND: ENDS IT"); L(" IN, A PAUSE, A LONG OUT"); L("ELSE FREEZE: THE CHORD HOLDS"); break;
@@ -1064,7 +1204,25 @@ static void draw_breath(void)
     }
     if (DIR[dir][0] && en_bg_level >= 0.0f)                  /* the breath, under the seed */
         text_c((int32_t)GX, 104, &FONT_B, DIR[dir], dir == BG_HELD ? K_FROST : dir == BG_OUT ? K_PAD : K_ACC);
-    if (proj.par[P_BSOUND]) {
+    if (proj.par[P_BINLVL]) {                     /* binaural: the carrier and the beat now */
+        int tb = (int)(en_bin_beat * 10.0f + 0.5f);
+        en_param_text(P_BINCAR, proj.par[P_BINCAR], t);
+        for (i = 0; t[i]; i++)
+            ;
+        t[i++] = ' ';
+        t[i++] = '/';
+        t[i++] = ' ';
+        itoa_u((uint32_t)(tb / 10), t + i);
+        for (; t[i]; i++)
+            ;
+        t[i++] = '.';
+        t[i++] = (char)('0' + tb % 10);
+        t[i++] = ' ';
+        t[i++] = 'H';
+        t[i++] = 'Z';
+        t[i] = 0;
+        text_c((int32_t)GX, 124, &FONT_XS, t, K_FROST);
+    } else if (proj.par[P_BSOUND]) {
         en_param_text(P_BSOUND, proj.par[P_BSOUND], v);
         caps(t, v, sizeof t);
         text_c((int32_t)GX, 124, &FONT_XS, t, K_DIM);
@@ -1084,7 +1242,9 @@ static void draw_main(void)
                       (uint32_t)en_bg_bar | (((uint32_t)(en_bg_left * 0.25f) << 16) ^ ((uint32_t)en_bg_breaths << 8) ^
                                                      ((uint32_t)en_bg_ending << 30))),
                  (uint32_t)proj.par[P_SESSION] | (uint32_t)proj.par[P_BPAT] << 8 | (uint32_t)proj.par[P_BSOUND] << 12 |
-                     (((uint32_t)proj.par[P_TEMPO] << 16) ^ ((uint32_t)proj.par[P_BROUND] << 24)));
+                     (((uint32_t)proj.par[P_TEMPO] << 16) ^ ((uint32_t)proj.par[P_BROUND] << 24) ^
+                      ((uint32_t)proj.par[P_BINLVL] << 4) ^ ((uint32_t)proj.par[P_BINCAR] << 9) ^
+                      ((uint32_t)(en_bin_beat * 10.0f) << 20)));
         if (h == ui.sig[1])
             return;
         ui.sig[1] = h;
@@ -1143,7 +1303,7 @@ static void draw_knobs(void)
     uint32_t h = hash(2166136261u, ui.view | (uint32_t)ui.touched << 8), i;
     int now_touch = plat_ms() < ui.touch_until;
     for (i = 0; i < 4; i++)
-        h = hash(h, (uint32_t)knob_get(VIEW_KNOB[ui.view][i]));
+        h = hash(h, (uint32_t)knob_get(vknob(ui.view, (int)i)));
     h = hash(h, (uint32_t)now_touch);
     if (h == ui.sig[2])
         return;
@@ -1161,7 +1321,7 @@ static void draw_knobs(void)
             cv_round(xd + k * 6, 3, 4, 4, 2, k == view_pos(ui.view) ? K_ACC : K_LINE);
     }
     for (i = 0; i < 4; i++) {
-        int k = VIEW_KNOB[ui.view][i], lo, hi, v, hot = now_touch && ui.touched == (int)i;
+        int k = vknob(ui.view, (int)i), lo, hi, v, hot = now_touch && ui.touched == (int)i;
         int32_t x = (int32_t)i * 60, cx = x + 30;
         char t[16];
         uint16_t bg = hot ? K_PANEL : K_BG, fill = hot ? K_ACC : K_PAD;
@@ -1173,7 +1333,7 @@ static void draw_knobs(void)
             cv_round(x + 3, 11, 54, 57, 6, K_PANEL);
         knob_range(k, &lo, &hi);
         v = knob_get(k);
-        caps(t, KNOB_LABEL[ui.view][i], sizeof t);
+        caps(t, vlabel(ui.view, (int)i), sizeof t);
         text_c(cx, 12, &FONT_XS, t, hot ? K_TEXT : K_DIM);
         if (k != K_CPU && hi - lo < 6) {         /* a switch: its positions as pips */
             int n = hi - lo + 1, j, pw = n > 4 ? 6 : 9, gap = 3, w0 = n * (pw + gap) - gap;
@@ -1291,9 +1451,9 @@ static void sp_value(int k)
 }
 static void sp_knob(int view, int i)           /* "Swell 60": the name the page gives it, then its value */
 {
-    sp_cat(KNOB_LABEL[view][i]);
+    sp_cat(vlabel(view, (int)i));
     sp_cat(" ");
-    sp_value(VIEW_KNOB[view][i]);
+    sp_value(vknob(view, (int)i));
 }
 
 static void sp_chord_q(int root, const char *q)   /* "E minor 7" */
@@ -1445,7 +1605,7 @@ static void sp_snap(void)
 {
     int i;
     for (i = 0; i < 4; i++)
-        sp.val[i] = (int16_t)knob_get(VIEW_KNOB[ui.view][i]);
+        sp.val[i] = (int16_t)knob_get(vknob(ui.view, (int)i));
     sp.view = ui.view;
     sp.help = ui.help;
     sp.ext = en_ext;
@@ -1511,7 +1671,7 @@ static void speak(void)
         return;
     }
     for (i = 0; i < 4; i++) {                         /* a knob turning */
-        int v = knob_get(VIEW_KNOB[ui.view][i]);
+        int v = knob_get(vknob(ui.view, (int)i));
         if (v != sp.val[i]) {
             sp.val[i] = (int16_t)v;
             if (changed < 0)
@@ -1554,7 +1714,7 @@ static void speak_dump(void)
         sp_page(0);
         sp_print("SCREEN", sp_buf);
         for (i = 0; i < 4; i++) {
-            int k = VIEW_KNOB[v][i];
+            int k = vknob(v, (int)i);
             knob_range(k, &lo, &hi);
             for (x = lo; x <= hi; x++) {
                 if (k < P_NPARAMS)
@@ -1665,6 +1825,8 @@ void ui_init(void)
 void ui_frame(void)
 {
     input();
+    morph_step();
+    round_change();
     autosave();
     draw_header();
     draw_main();

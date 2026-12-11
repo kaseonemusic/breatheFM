@@ -29,7 +29,7 @@ static const en_param_t PARAMS[P_NPARAMS] = {
     {"Density", 0, 100, 40},  {"Evolve", 0, 100, 35},   {"Drift", 0, 100, 25},    {"Hits", 0, 100, 35},
     {"Echo", 0, 100, 45},     {"Echo time", 0, 5, 3},   {"Reverb", 0, 100, 65},   {"Size", 0, 100, 80},
     {"Bright", 0, 100, 40},   {"Swell", 0, 100, 60},    {"Bell tone", 0, 100, 50}, {"Motion", 0, 100, 50},
-    {"Tune", -50, 50, 0},     {"MIDI out", 0, 1, 1},    {"Tempo", 30, 120, 72},   {"Root", 0, 11, 2},
+    {"Tune", -50, 50, 0},     {"MIDI out", 0, 1, 1},    {"Tempo", 30, 120, 60},   {"Root", 0, 11, 2},
     {"Mode", 0, EN_NMODES - 1, 1}, {"Bell oct", -2, 2, 0}, {"Pad tone", 0, 1, 0},
     {"Bass oct", -1, 1, 0},   {"Glide", 0, 100, 20},    {"Fifth", 0, 100, 35},
     {"Swing", 0, 100, 0},     {"Hats", 0, 100, 50},
@@ -38,12 +38,20 @@ static const en_param_t PARAMS[P_NPARAMS] = {
     {"Tide", 0, 4, 0},       {"Tide depth", 0, 100, 50}, {"Tide on", 0, 1, 0},
     {"Air", 0, 100, 50},     {"Clock in", 0, 1, 0},
     {"Breaths", 0, 9, 0},    {"Break", 0, 4, 1},
+    {"Mood", -50, 50, 0},    {"Rounds", 0, 2, 0},     {"Morph", 0, 4, 2},
+    {"Binaural", 0, 100, 0}, {"Carrier", 0, 10, 8},   {"State", 0, 6, 2},     {"Movement", 0, 100, 40},
 };
 static const char *const BSOUND_NAME[3] = {"Pad", "Ocean", "Voice"};
 static const char *const TIDE_NAME[5] = {"Round", "8 bars", "16 bars", "32 bars", "64 bars"};
 static const uint8_t ROUND_BREATHS[10] = {0, 10, 15, 20, 25, 30, 40, 50, 60, 80};   /* Breaths: 0 always */
 static const uint8_t BREAK_BARS[5] = {8, 16, 24, 32, 48};
 static const char *const BREAK_NAME[5] = {"8 bars", "16 bars", "24 bars", "32 bars", "48 bars"};
+static const char *const RCHANGE_NAME[3] = {"Same", "Chords", "Piece"};
+static const char *const MORPH_NAME[5] = {"Instant", "8 bars", "16 bars", "32 bars", "64 bars"};
+/* binaural: carriers (Hz; at A = 444 the healing frequencies fall on A, C, G, F#), states (the beat, Hz) */
+static const float BIN_CARRIER[11] = {111.0f, 136.1f, 174.0f, 222.0f, 264.0f, 396.0f, 432.0f, 444.0f, 528.0f, 639.0f, 741.0f};
+static const float BIN_BEAT[7] = {2.0f, 4.0f, 6.0f, 8.0f, 10.0f, 16.0f, 40.0f};
+static const char *const BIN_STATE_NAME[7] = {"Delta 2", "Theta 4", "Theta 6", "Alpha 8", "Alpha 10", "Beta 16", "Gamma 40"};
 const en_param_t *en_param_info(int i) { return (i >= 0 && i < P_NPARAMS) ? &PARAMS[i] : &PARAMS[0]; }
 
 /* the pieces: eight recipes for the whole garden (the FM-1's PRESETS, the web app's cards). Tune and
@@ -121,6 +129,14 @@ void en_param_text(int i, int v, char *b)
         s = v ? 0 : "Always";
     else if (i == P_BBREAK)
         s = BREAK_NAME[(unsigned)v < 5u ? v : 0];
+    else if (i == P_RCHANGE)
+        s = RCHANGE_NAME[(unsigned)v < 3u ? v : 0];
+    else if (i == P_MORPH)
+        s = MORPH_NAME[(unsigned)v < 5u ? v : 0];
+    else if (i == P_BINSTATE)
+        s = BIN_STATE_NAME[(unsigned)v < 7u ? v : 0];
+    else if (i == P_BINLVL && !v)
+        s = "Off";
     else if (i == P_BSHAPE)
         s = BG_SHAPE_NAME[(unsigned)v < BG_NSHAPE ? v : 0];
     else if (i == P_BSOUND)
@@ -129,6 +145,16 @@ void en_param_text(int i, int v, char *b)
         s = TIDE_NAME[(unsigned)v < 5u ? v : 0];
     else if (i == P_BLTGT)
         s = v ? "All" : "Breath";
+    if (i == P_BINCAR) {                         /* the carrier, Hz */
+        float f = BIN_CARRIER[(unsigned)v < 11u ? v : 0];
+        b = itoa_s((int)f, b);
+        if (f - (float)(int)f > 0.05f) {
+            *b++ = '.';
+            *b++ = (char)('0' + (int)((f - (float)(int)f) * 10.0f + 0.5f));
+        }
+        *b = 0;
+        return;
+    }
     if (i == P_BROUND && v) {                    /* Breaths: the count */
         itoa_s(ROUND_BREATHS[(unsigned)v < 10u ? v : 0], b);
         return;
@@ -438,6 +464,7 @@ static float arcm;                              /* the slow arc, -1 sparse .. +1
 /* the Breath Grid: pulses since the session (or play) started, where that is, the breath's level for the pad
  * (-1: free, each voice on its own cycle as AMB-1), the breath count (a new breath: the voices take their notes) */
 static uint32_t bg_pulses;
+static int bg_sess_now;                         /* the session last set */
 static bg_where_t bgw;
 static float bg_lv = -1.0f, bg_peak, bg_floor;
 static int bg_shape;
@@ -831,8 +858,9 @@ static void bell_voice(int l, int n, float vel, int32_t wait)
     t60 = fm_clampf(t60, 1.6f, 5.0f) * LOOP_DEC[l];
     v->adec = fm_expf(-6.9f / (t60 * EN_SR));
     /* Bell tone: 0 a round, nearly pure tone; 100 a long metallic clang (index in radians, as turns) */
-    v->idx = (0.15f + 6.5f * btone * btone) * LOOP_IDX[l] * (0.6f + 0.4f * vel) * (1.0f / FM_TWO_PI);
-    v->idec = fm_expf(-6.9f / ((0.35f + 2.6f * btone) * EN_SR));
+    const float bt = fm_clampf(btone + 0.006f * (float)par[P_MOOD], 0.0f, 1.0f);   /* Mood brightens the bells */
+    v->idx = (0.15f + 6.5f * bt * bt) * LOOP_IDX[l] * (0.6f + 0.4f * vel) * (1.0f / FM_TWO_PI);
+    v->idec = fm_expf(-6.9f / ((0.35f + 2.6f * bt) * EN_SR));
     v->att = 0.0f;
     p = (LOOP_PAN[l] + 1.0f) * (FM_PI / 4.0f);
     v->gl = fm_cosf(p);
@@ -1264,7 +1292,10 @@ static void apply(int p, int v)
         break;
     case P_BRIGHT: bright = (float)v; break;
     case P_SWELL: swell = (float)v; break;
-    case P_SESSION:                              /* a session starts from its top */
+    case P_SESSION:                              /* a session starts from its top: when it changes (not resent) */
+        if (v == bg_sess_now)
+            break;
+        bg_sess_now = v;
         bg_pulses = 0;
         bg_count = -1;
         bg_origin = 0.0f;
@@ -1554,7 +1585,8 @@ static void pad_bus(uint32_t n)
     }
     const float fc = fm_clampf(700.0f * fm_exp2f(bright * 0.03f + 0.6f * arcm
                                                  + (bg_lv >= 0.0f ? pad_air * (1.6f * bg_lv - 0.4f) : 0.0f)
-                                                 - 1.1f * dark),                     /* a break: darker */
+                                                 - 1.1f * dark                       /* a break: darker */
+                                                 + 0.024f * (float)par[P_MOOD]),     /* Mood: +-1.2 octaves */
                                300.0f, 9000.0f);   /* Air: the pad opens on the inhale, closes on the exhale */
     const float c = 1.0f - fm_expf(-FM_TWO_PI * fc * (1.0f / EN_SR));
     uint32_t j;
@@ -1833,6 +1865,53 @@ static void render_drums(uint32_t n)
 }
 
 static void render_breath(uint32_t n);
+/* ------------------------------------------------------------------ binaural --- */
+/* Two pure tones, the carrier in the left ear and the carrier plus the beat in the right: in headphones the beat is
+ * heard between them. The carrier and the beat glide when changed (a few seconds); in a hold (release, hold,
+ * recovery) the beat sinks to 4 Hz, then returns. Movement: a slow swell of its level over 8 bars, and the carrier
+ * drifting a few cents (both ears together, so the beat stays). Dry: a reverb would blur the ears together */
+volatile float en_bin_beat;
+static float bin_ph[2], bin_car = 528.0f, bin_beat = 6.0f, bin_amp, bin_lfo;
+static void render_binaural(uint32_t n)
+{
+    const int lv = par[P_BINLVL];
+    const int hold = bgw.kind == BG_RELEASE || bgw.kind == BG_HOLD || bgw.kind == BG_RECOVERY || bgw.kind == BG_CLOSE;
+    const float car_t = BIN_CARRIER[(unsigned)par[P_BINCAR] < 11u ? par[P_BINCAR] : 8];
+    float beat_t = BIN_BEAT[(unsigned)par[P_BINSTATE] < 7u ? par[P_BINSTATE] : 2], k = (float)n / EN_SR, amp_t, mv, inc0, inc1;
+    uint32_t j;
+    if (hold && beat_t > 4.0f)
+        beat_t = 4.0f;
+    bin_car += (car_t - bin_car) * fm_minf(k / 3.0f, 1.0f);
+    bin_beat += (beat_t - bin_beat) * fm_minf(k / 4.0f, 1.0f);
+    en_bin_beat = bin_beat;
+    mv = (float)par[P_BINMOVE] * 0.01f;
+    bin_lfo += k * (float)(par[P_TEMPO] > 0 ? par[P_TEMPO] : 60) / (60.0f * 32.0f);   /* 8 bars a turn */
+    if (bin_lfo >= 1.0f)
+        bin_lfo -= 1.0f;
+    amp_t = en_playing && lv ? (float)lv * (float)lv * 0.000011f : 0.0f;   /* 50: about 24 dB under the music */
+    amp_t *= 1.0f - mv * 0.65f * (0.5f - 0.5f * fm_cosf(FM_TWO_PI * bin_lfo));
+    if (amp_t <= 0.0f && bin_amp < 1e-6f) {
+        bin_amp = 0.0f;
+        return;
+    }
+    {
+        const float f = bin_car * (1.0f + 0.004f * mv * fm_sinf(FM_TWO_PI * bin_lfo * 2.0f));   /* a few cents' drift */
+        inc0 = f * (1.0f / EN_SR);
+        inc1 = (f + bin_beat) * (1.0f / EN_SR);
+    }
+    for (j = 0; j < n; j++) {
+        bin_amp += (amp_t - bin_amp) * 0.0005f;
+        mixl[j] += sine(bin_ph[0]) * bin_amp;
+        mixr[j] += sine(bin_ph[1]) * bin_amp;
+        bin_ph[0] += inc0;
+        bin_ph[1] += inc1;
+        if (bin_ph[0] >= 1.0f)
+            bin_ph[0] -= 1.0f;
+        if (bin_ph[1] >= 1.0f)
+            bin_ph[1] -= 1.0f;
+    }
+}
+
 static void render_chunk(int32_t *out, uint32_t n, float gain)
 {
     uint32_t j;
@@ -1844,6 +1923,7 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
     render_bells(n);
     render_drums(n);
     render_breath(n);
+    render_binaural(n);
     gain *= tide_music;
     for (j = 0; j < n; j++) {
         float wl, wr, l, r, el, er, xl, xr;
