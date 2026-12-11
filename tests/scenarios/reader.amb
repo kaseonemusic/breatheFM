@@ -3,7 +3,7 @@
 wait 200
 listen
 wait 100
-said Garden page: Tempo 72, Evolve 35, Motion 50, Drift 39 seconds. Piece Garden, D Dorian, growing
+said Breath page: Session Off, Breath Free, Sound Pad, Level 60. Piece Garden, D Dorian, tempo 72, growing
 # (the garden follows, queued: the chord, how far to the next, the scale from the root up)
 listen
 where
@@ -24,13 +24,17 @@ wait 300
 said Lights Keys
 spin K4 -1
 wait 300
-# SELECT turns the pages
-turn SELECT -1
+# SELECT turns the pages (BreatheFM: the Tide is between the Space and Setup)
+turn SELECT -2
 wait 300
 said Space page: Echo 45, Echo time 1 bar, Reverb 65, Size 80
 spin K2 -1
 wait 300
 said Echo time 1/2.
+tap HOME
+wait 300
+said Breath page
+# HOME again: the Garden
 tap HOME
 wait 300
 said Garden page

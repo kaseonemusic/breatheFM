@@ -26,6 +26,13 @@ const char *bg_session_name(int s)
     return s <= BG_NTEMPLATES ? BG_TEMPLATES[s - 1].name : "Off";
 }
 
+const char *bg_session_short(int s)
+{
+    if (s >= 1 && s <= BG_NTEMPLATES)
+        return BG_TEMPLATES[s - 1].short_name;
+    return s == INFINITE ? "Endless" : "Off";
+}
+
 int bg_session_bars(int s) { return s >= 1 && s <= BG_NTEMPLATES ? BG_TEMPLATES[s - 1].total : 0; }
 
 float bg_bpm_breaths(int pat, float bpm)

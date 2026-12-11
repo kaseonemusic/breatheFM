@@ -27,7 +27,7 @@ typedef struct {
     uint8_t round;                                   /* the round this block is in or after (0: before round 1) */
 } bg_step_t;
 typedef struct {
-    const char *name;
+    const char *name, *short_name;                   /* the full name; the knob's (7 characters at most) */
     uint16_t first, n, total;                        /* its steps in BG_STEPS, its length in bars */
 } bg_template_t;
 
@@ -35,6 +35,7 @@ typedef struct {
  * then Infinite */
 int bg_nsessions(void);                              /* none + the templates + Infinite */
 const char *bg_session_name(int s);
+const char *bg_session_short(int s);                 /* for the knob: "Inner", "Dose 3", "Infinite" */
 int bg_session_bars(int s);                          /* 0: none or Infinite */
 
 typedef struct {

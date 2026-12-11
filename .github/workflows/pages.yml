@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: MPL-2.0
+# Copyright (C) 2026 Casey McCune
+# BreatheFM in the browser: on every push to main, fm1-base's browser emulator is built from this source
+# (./build.sh --web, with Emscripten) and published on GitHub Pages: https://USER.github.io/REPO/
+# One-time setup: the repository's Settings, Pages, Source: "GitHub Actions".
+name: Browser version (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Python packages, and FriBidi for the fonts (Pillow's raqm)
+        run: |
+          python3 -m pip install Pillow
+          sudo apt-get install -y -qq libfribidi0
+          python3 -c "from PIL import features; assert features.check('raqm'), 'Pillow without raqm'"
+
+      - name: Emscripten
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git ~/emsdk
+          ~/emsdk/emsdk install latest
+          ~/emsdk/emsdk activate latest
+          echo "$HOME/emsdk" >> "$GITHUB_PATH"
+          echo "$HOME/emsdk/upstream/emscripten" >> "$GITHUB_PATH"
+
+      - name: The session templates (from sessions/breath_grid_templates.json)
+        run: python3 tools/gen_sessions.py
+
+      - name: Build the browser version
+        run: |
+          emcc --version | head -1
+          ./build.sh --web
+          ls -l app/build/emu
+
+      - name: Tests (the engine, the Breath Grid, the app in the simulator)
+        run: sh tests/run_tests.sh
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app/build/emu
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

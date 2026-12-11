@@ -1,67 +1,46 @@
-# AMB-1 for the M-VAVE FM-1
+# BreatheFM for the M-VAVE FM-1
 
-AMB-1 turns the M-VAVE FM-1 into a generative ambient machine, inspired by Brian Eno's
-*Music for Airports*. It plays itself from the moment it's switched on: breathing voices, soft
-bells on tape loops of unequal length, a gliding bass and quiet Euclidean percussion, all through
-a tape echo, a long tape loop and a plate reverb. You don't perform it, you tend it: pick a piece
-and a scale, take notes out, put them back, and let it grow.
+BreatheFM turns the M-VAVE FM-1 into a breathwork instrument. Generative ambient music follows a breath
+pattern, or a whole session from The Breath Grid by Casey McCune (Explore With Casey): arrival, rounds, release,
+hold, recovery, space and integration, every change on an 8-bar line.
 
-![AMB-1's screen: the garden](docs/img/screen-garden.png) ![Voices](docs/img/screen-voices.png) ![Frozen](docs/img/screen-frozen.png)
+**A fork of [AMB-1](https://github.com/charlesvestal/fm1-amb) by Charles Vestal**, from its version 1.3.2. The
+sounds, the pages and the platform are AMB-1's. BreatheFM adds the breath: the session engine, the pad rising
+and falling with the breath, Ocean and Voice breath sounds, the tide, and the breath pages.
 
-- **Try it in your browser** (no FM-1 needed): <https://charlesvestal.github.io/fm1-amb/emu/>
-- **Install it** (Chrome or Edge, with the FM-1 plugged in): <https://charlesvestal.github.io/fm1-amb/install/>
-- **Read the manual**: <https://charlesvestal.github.io/fm1-amb/manual/> (source: [docs/MANUAL.md](docs/MANUAL.md))
-- **Download the firmware file**: [releases](https://github.com/charlesvestal/fm1-amb/releases)
+- **Try it in your browser:** the GitHub Pages site of this repository (built on every push)
+- **Working notes:** [docs/BREATHGRID.md](docs/BREATHGRID.md)
+- **AMB-1's own README:** [docs/AMB-1-README.md](docs/AMB-1-README.md)
 
-Installing it is at your own risk, though it's hard to get stuck: the web installer can put
-M-VAVE's own firmware back, and an FM-1 that fails to start twice comes up in a safe mode the
-installer can reach.
-
-## In short
+## On the FM-1
 
 | | |
 |---|---|
-| Keys | The scale: each key adds its note or takes it out |
-| PLAY · REC · EDIT | Grow / rest · freeze · the next chord |
-| HOME · ENV · ARP · LFO · SEQ · FX · GLO | The pages: Garden, Pad, Bells, Bass, Pulse, Space, Setup; KNOB 1–4 set their values, a layer's level on KNOB 1 |
-| SELECT | The previous or next page; with HOME held, the tempo |
-| ALGORITHM · PRESETS | The mode · the piece (eight of them) |
-| OCT− / OCT+ | The bells' octave |
-| SAVE | Saves; held, puts the piece back to its recipe |
+| HOME | **Breath**: Session, Breath (the pattern), Sound (Pad, Ocean, Voice), Level. Again: AMB-1's Garden |
+| ENV | The Pad. Again: **Breathing**: Swell, Dip, Shape (Breath, V, U), Air |
+| GLO | Setup. Again: **Tide**: Tide (Round or bars), Depth, Moves (Breath, All), Clock in (As sent, Half) |
+| SELECT | Steps through all the pages, starting from Breath |
 
-Hold any button for a second and a card says what it does.
+Sessions: the fourteen templates of The Breath Grid (One Round to Ceremony 120) and Endless. A pattern on its
+own: 4/8, 2/4, 4/4, 2/2, 1/1, .5/.5, changing at the bottom of a breath. Tempo is the breath tempo: at 60 a beat
+is a second. With a 120 BPM clock from another device, set Clock in to Half.
 
-AMB-1 also tells the [FM-1 Screen Reader](https://charlesvestal.github.io/fm1-reader/) what its screen
-shows, over USB: the page and its knobs, a knob's value as it turns, the piece, the chord as it moves,
-and what each button did.
+Installing firmware is at your own risk. M-VAVE's own firmware can be put back (AMB-1's BUILDING.md, Install).
 
-The [manual](https://charlesvestal.github.io/fm1-amb/manual/) has the rest.
+## Building
 
-## Building and testing
+As AMB-1 ([BUILDING.md](BUILDING.md)), with `breathefm` for `amb` in the file names. GitHub builds both on every
+push to main: the browser version (`.github/workflows/pages.yml`, published on GitHub Pages) and the FM-1 package
+(`.github/workflows/firmware.yml`, in the run's "packages" artifact).
 
-AMB-1 is an app on [fm1-base](https://github.com/charlesvestal/fm1-base) (`base/`, a git submodule); clone with
-`--recursive`. The toolchain and prerequisites are in [BUILDING.md](BUILDING.md):
+The session templates live in `sessions/breath_grid_templates.json`; `python3 tools/gen_sessions.py` checks them
+against the grid's rules and writes `app/dsp/sessions.h`.
 
-```
-sh tests/run_tests.sh                                  # the instrument, the app in a simulator, the web builds
-./build.sh                                             # app/build/amb.fwsc
-python3 base/tools/fm1_install.py app/build/amb.fwsc   # install it over USB
-```
+## Credits and licence
 
-`app/build/host/amb_host SCRIPT OUTDIR` runs the whole app on a computer from a script
-(`tests/scenarios/*.amb`), with audio and screenshots coming out. `./build.sh --web` builds the same code for the
-browser (the emulator); `web/app/build.sh` builds the engine alone into a web app for phone and desktop.
-
-## Credits
-
-The idea comes from Brian Eno's generative music: *Music for Airports*' tape loops of unequal
-length, and the echo chain of *Discreet Music*. The reverb is Jon Dattorro's plate ("Effect Design,
-Part 1", JAES 1997), as in [FoMni-1](https://github.com/charlesvestal/fm1-fomni); the Euclidean
-rhythms are Godfried Toussaint's reading of Bjorklund's algorithm. AMB-1 is built on
+BreatheFM stands on AMB-1 by Charles Vestal, and every credit of AMB-1's stands here. Built on
 [fm1-base](https://github.com/charlesvestal/fm1-base) and [felucca-bsp](https://github.com/hugelton/felucca-bsp),
-from [Felucca](https://github.com/hugelton/Felucca) by Leo Kuroshita (Hügelton Instruments). The idea of running
-FM-1 firmware in the browser comes from [Groove OS](https://www.groove-os.com/). MPL-2.0 (0.9 and earlier:
-GPL-3.0-only); see [LICENSING.md](LICENSING.md).
+from [Felucca](https://github.com/hugelton/Felucca) by Leo Kuroshita (Hügelton Instruments). The development
+workflow is SAMSARA's (Tomorrow's Man). MPL-2.0, file by file; see [LICENSING.md](LICENSING.md).
 
-M-VAVE and FM-1 are trademarks of their owners. AMB-1 is not affiliated with M-VAVE, Brian Eno or
-Hügelton Instruments.
+M-VAVE and FM-1 are trademarks of their owners. BreatheFM is not affiliated with M-VAVE or Charles Vestal.

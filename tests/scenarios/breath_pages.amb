@@ -1,0 +1,36 @@
+# BreatheFM's pages: it opens on Breath; a pattern breathing; a session in a round, a hold, the end; the
+# Breathing and Tide pages (ENV, GLO pressed twice)
+wait 300
+expect view 7
+shot breath_free.png
+par 18 60
+par 29 3
+wait 6000
+shot breath_44_in.png
+wait 2500
+shot breath_44_out.png
+par 33 1
+spin K1 4
+wait 140000
+expect par28 4
+shot session_round.png
+wait 208000
+shot session_hold.png
+wait 1100000
+shot session_end.png
+tap ENV
+tap ENV
+wait 300
+expect view 8
+shot breathing.png
+tap GLO
+tap GLO
+wait 300
+expect view 9
+shot tide.png
+tap HOME
+wait 300
+expect view 7
+tap HOME
+wait 300
+expect view 0

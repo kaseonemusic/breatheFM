@@ -69,6 +69,18 @@ then stays at 40) and 16 bars of space, until stopped.
   FM-1's CPU is the limit.
 - `tests/scenarios/pad_air.amb`: Air 0, 50, 100 on both pad colours, then Ocean with the pad at Dip 30.
 
+## Milestone 2: the pages (done)
+
+- It opens on the **Breath** page: Session, Breath, Sound, Level, with the breath on the screen (the session's
+  name, the block big, the pattern and breaths a minute, a circle growing on the inhale and shrinking on the
+  exhale, the eight bars of the phrase, the time left).
+- A second press goes to the other page of a button: HOME Breath / Garden, ENV Pad / **Breathing** (Swell, Dip,
+  Shape, Air), GLO Setup / **Tide** (Tide, Depth, Moves, Clock in). SELECT steps through all ten from Breath.
+- Clock in, Half: a 120 BPM MIDI clock (OZMA) drives a 60 BPM breath.
+- The help cards and the screen reader know the new pages.
+- `tests/scenarios/breath_pages.amb`: screenshots of each.
+- GitHub: `.github/workflows/pages.yml` (the browser version on GitHub Pages) and `firmware.yml` (the package).
+
 ## Trying it in the simulator
 
 ```
@@ -83,7 +95,4 @@ Script commands added in `app/host.c`: `par N V` (set parameter N to V) and `bre
 
 ## Not yet
 
-- No panel page for the new parameters: on an FM-1 they can't be reached yet (milestone 2).
-- External clock at 120 BPM isn't halved yet: OZMA should send 60 for now.
-- The package still carries AMB-1's name and identity (`app/fm1.toml`): give the fork its own before installing.
 - The drone and binaural layer, RISE phases, mood and energy: milestone 3.

@@ -36,7 +36,7 @@ static const en_param_t PARAMS[P_NPARAMS] = {
     {"Session", 0, 15, 0},    {"Breath", 0, BG_NPAT - 1, 0}, {"Swell", 0, 100, 80}, {"Dip", 0, 100, 70},
     {"Shape", 0, BG_NSHAPE - 1, BG_SHAPE_BREATH}, {"Sound", 0, 2, 0}, {"Breath lvl", 0, 100, 60},
     {"Tide", 0, 4, 0},       {"Tide depth", 0, 100, 50}, {"Tide on", 0, 1, 0},
-    {"Air", 0, 100, 50},
+    {"Air", 0, 100, 50},     {"Clock in", 0, 1, 0},
 };
 static const char *const BSOUND_NAME[3] = {"Pad", "Ocean", "Voice"};
 static const char *const TIDE_NAME[5] = {"Round", "8 bars", "16 bars", "32 bars", "64 bars"};
@@ -110,7 +110,9 @@ void en_param_text(int i, int v, char *b)
     else if (i == P_BPAT)
         s = BG_PAT_NAME[(unsigned)v < BG_NPAT ? v : 0];
     else if (i == P_SESSION)
-        s = bg_session_name(v);
+        s = bg_session_short(v);
+    else if (i == P_CLKDIV)
+        s = v ? "Half" : "As sent";
     else if (i == P_BSHAPE)
         s = BG_SHAPE_NAME[(unsigned)v < BG_NSHAPE ? v : 0];
     else if (i == P_BSOUND)
@@ -440,6 +442,8 @@ static int bg_pat = BG_PFREE;
 static float bg_origin, bg_switch = -1.0f;
 volatile uint8_t en_bg_kind, en_bg_pat, en_bg_round;
 volatile float en_bg_bar, en_bg_left, en_bg_level = -1.0f, en_bg_tide = 1.0f;
+volatile uint8_t en_bg_dir;
+static uint8_t clk_skip;                        /* Clock in Half: every other pulse let by */
 
 static float breath(float t)                    /* rise, hang, fall, a short rest */
 {
@@ -1479,9 +1483,10 @@ static void drain(void)
             en_ext = 1;
             ext_age = 0;
             if (a == EN_CLK_TICK) {
-                if (en_playing)
+                if (en_playing && !(par[P_CLKDIV] && (clk_skip ^= 1u)))
                     clock_pulse();
             } else if (a == EN_CLK_START) {
+                clk_skip = 0;
                 play_start(1);
             } else if (a == EN_CLK_CONTINUE) {
                 if (!en_playing)
@@ -1968,6 +1973,7 @@ static void breath_step(void)
     en_bg_left = bgw.left;
     en_bg_level = bg_lv;
     en_bg_tide = tide;
+    en_bg_dir = (uint8_t)bs_dir;
 }
 
 static void control(uint32_t n)                 /* once a chunk: the slow things */

@@ -1,0 +1,25 @@
+# T4 Daily Dose: Three Rounds (24:00): Ocean carries the breath, the pad breathes gently (Dip 30, Air 50), the
+# tide on (Round, depth 50)
+wait 100
+par 18 60
+par 19 9
+par 20 1
+par 16 16
+par 22 1
+par 0 80
+par 1 30
+par 3 35
+par 30 85
+par 31 30
+par 32 0
+par 33 1
+par 34 60
+par 38 50
+par 35 0
+par 36 50
+par 28 4
+wav session_daily_dose_ocean.wav
+wait 1443000
+breathlog
+wavstop
+expect peak_db_max -0.5

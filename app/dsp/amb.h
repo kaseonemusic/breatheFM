@@ -60,6 +60,7 @@ enum {
     P_BSOUND, P_BSLEVEL,                              /* the breath's sound (Pad, Ocean, Voice) and its level */
     P_BLFO, P_BLDEPTH, P_BLTGT,                       /* the breath's tide: its length (a round, or bars), depth, what it moves */
     P_AIR,                                            /* the pad's air: overtones and brightness that bloom on the inhale */
+    P_CLKDIV,                                         /* MIDI clock in: as it comes, or halved (a 120 clock for a 60 breath) */
     P_NPARAMS
 };
 typedef struct {
@@ -112,6 +113,7 @@ extern volatile float en_pad_amp[EN_NPAD];     /* and how loud */
 #define EN_NPIECE_PARAMS P_SESSION              /* the pieces' recipes stop here; the Breath Grid's are the player's */
 extern volatile uint8_t en_bg_kind, en_bg_pat, en_bg_round;
 extern volatile float en_bg_bar, en_bg_left, en_bg_level, en_bg_tide;
+extern volatile uint8_t en_bg_dir;              /* breathgrid.h BG_IN, BG_OUT, BG_HELD, BG_FREE */
 
 /* the pure parts, for the tests and the screen */
 uint32_t en_euclid(int k, int n, int rot);     /* Bjorklund's pattern, as a bitmask (bit 0 = step 0) */

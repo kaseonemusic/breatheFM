@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MPL-2.0
- * Copyright (C) 2026 Charles Vestal */
+ * Copyright (C) 2026 Charles Vestal
+ * Copyright (C) 2026 Casey McCune (BreatheFM: the breath pages) */
 /* AMB-1 UI: the panel and the screen. Part of the unity build (after gfx.c and project.c); the host
  * simulator includes it too.
  *
@@ -13,11 +14,27 @@
  *   SAVE           saves (it also saves by itself a few seconds after a change, while resting);
  *                  held 1.5 s: the piece back to its recipe */
 #include "fastmath.h"
+#include "breathgrid.h"
 
-/* the pages, one a layer (a button each); SELECT steps through them in this order */
-enum { V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SETUP, NVIEWS };
-static const char *const VIEW_NAME[NVIEWS] = {"Garden", "Pad", "Bells", "Bass", "Pulse", "Space", "Setup"};
-static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_ENV, B_ARP, B_LFO, B_SEQ, B_FX, B_GLO};
+/* the pages, one a layer (a button each). BreatheFM's three breath pages share a button with one of AMB-1's: a
+ * second press goes to the other (HOME: Breath, Garden; ENV: Pad, Breathing; GLO: Setup, Tide). SELECT steps
+ * through them in VIEW_ORDER */
+enum { V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SETUP, V_BREATH, V_BPAD, V_TIDE, NVIEWS };
+static const char *const VIEW_NAME[NVIEWS] = {"Garden", "Pad", "Bells", "Bass", "Pulse", "Space", "Setup",
+                                              "Breath", "Breathing", "Tide"};
+static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_ENV, B_ARP, B_LFO, B_SEQ, B_FX, B_GLO, B_HOME, B_ENV, B_GLO};
+static const uint8_t VIEW_ORDER[NVIEWS] = {V_BREATH, V_GARDEN, V_PAD, V_BPAD, V_BELLS, V_BASS, V_PULSE, V_SPACE,
+                                           V_TIDE, V_SETUP};
+static const uint8_t VIEW_FIRST[NVIEWS] = {0, 1, 1, 1, 1, 1, 1, 1, 0, 0};   /* 1: its button's first page (else its second) */
+#define BREATH_VIEW(v) ((v) >= V_BREATH)
+static int view_pos(int v)                     /* where a page is in VIEW_ORDER */
+{
+    int i;
+    for (i = 0; i < NVIEWS; i++)
+        if (VIEW_ORDER[i] == v)
+            return i;
+    return 0;
+}
 /* the four knobs of each page: a parameter, or one of these; and what the knob is called there */
 enum { K_LEDS = 100, K_CPU, K_NONE };
 static const uint8_t VIEW_KNOB[NVIEWS][4] = {
@@ -28,6 +45,9 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {P_PULSE, P_HITS, P_SWING, P_HATS},
     {P_ECHO, P_ETIME, P_REVERB, P_SIZE},
     {P_ROOT, P_TUNE, P_MIDI, K_LEDS},
+    {P_SESSION, P_BPAT, P_BSOUND, P_BSLEVEL},
+    {P_BSWELL, P_BDIP, P_BSHAPE, P_AIR},
+    {P_BLFO, P_BLDEPTH, P_BLTGT, P_CLKDIV},
 };
 static const char *const KNOB_LABEL[NVIEWS][4] = {
     {"Tempo", "Evolve", "Motion", "Drift"},
@@ -37,6 +57,9 @@ static const char *const KNOB_LABEL[NVIEWS][4] = {
     {"Level", "Hits", "Swing", "Hats"},
     {"Echo", "Echo time", "Reverb", "Size"},
     {"Root", "Tune", "MIDI out", "Lights"},
+    {"Session", "Breath", "Sound", "Level"},
+    {"Swell", "Dip", "Shape", "Air"},
+    {"Tide", "Depth", "Moves", "Clock in"},
 };
 
 /* the screen's colours: the cover of Ambient 1: Music for Airports (1978), as the web app and the site.
@@ -300,12 +323,18 @@ static void set_view(int v)
 
 static void button(int b)
 {
-    int v;
-    for (v = 0; v < NVIEWS; v++)                 /* a page's button: its page */
+    int v, first = -1, other = -1;
+    for (v = 0; v < NVIEWS; v++)                 /* a page's button: its first page; again: its other */
         if (VIEW_BTN[v] == b) {
-            set_view(v);
-            return;
+            if (VIEW_FIRST[v])
+                first = v;
+            else
+                other = v;
         }
+    if (first >= 0) {
+        set_view(ui.view == first && other >= 0 && other != first ? other : first);
+        return;
+    }
     switch (b) {
     case B_EDIT:
         en_next();
@@ -428,9 +457,9 @@ static void input(void)
                 say("TEMPO", t);
             }
         } else {
-            int v = (int)ui.view + (e > 0 ? 1 : -1);
+            int v = view_pos(ui.view) + (e > 0 ? 1 : -1);
             if (v >= 0 && v < NVIEWS)
-                set_view(v);
+                set_view(VIEW_ORDER[v]);
         }
         ui.turn_t = plat_ms();
     }
@@ -854,13 +883,13 @@ static int help_lines(int b, const char *l[HELP_LINES])
     int n = 0;
 #define L(t) (l[n++] = (t))
     switch (b) {
-    case B_HOME: L("THE GARDEN"); L("TEMPO, EVOLVE, MOTION, DRIFT"); L("+ SELECT: TEMPO"); break;
-    case B_ENV: L("THE PAD"); L("LEVEL, SWELL, BRIGHT,"); L("COLOUR"); break;
+    case B_HOME: L("BREATH: SESSION, BREATH,"); L(" SOUND, LEVEL"); L("AGAIN: THE GARDEN"); L("+ SELECT: TEMPO"); break;
+    case B_ENV: L("THE PAD: LEVEL, SWELL,"); L(" BRIGHT, COLOUR"); L("AGAIN: ITS BREATHING"); break;
     case B_ARP: L("THE BELLS"); L("LEVEL, DENSITY, TONE,"); L("OCTAVE"); break;
     case B_LFO: L("THE BASS"); L("LEVEL, OCTAVE, GLIDE, FIFTH"); break;
     case B_SEQ: L("THE PULSE"); L("LEVEL, HITS, SWING, HATS"); break;
     case B_FX: L("THE SPACE"); L("ECHO, ECHO TIME, REVERB,"); L("SIZE"); break;
-    case B_GLO: L("SETUP"); L("ROOT, TUNE, MIDI OUT, LIGHTS"); break;
+    case B_GLO: L("SETUP: ROOT, TUNE,"); L(" MIDI OUT, LIGHTS"); L("AGAIN: THE TIDE"); break;
     case B_EDIT: L("THE NEXT CHORD,"); L("ON THE NEXT BAR"); break;
     case B_REC: L("FREEZE: THE CHORD HOLDS"); L(" AND THE REVERB RINGS ON"); L("AGAIN: THAW"); break;
     case B_OCTDN: L("THE BELLS AN OCTAVE DOWN"); L("WITH OCT+, 5 S: UPDATE MODE"); break;
@@ -884,12 +913,133 @@ static void draw_help(void)
         text_c(120, 56 + k * 20, &FONT_S, l[k] + (l[k][0] == ' '), K_TEXT);
 }
 
+/* the breath (BreatheFM's pages): the session (or the pattern) on top; the block, big, with its pattern; a
+ * circle that grows on the inhale and shrinks on the exhale (full and still in a held breath, a ring when free);
+ * the eight bars of the phrase; the time to the session's end (or since its start, Endless) */
+#define K_BREATH RGB(64, 128, 124)
+#define K_BREATH_T RGB(196, 222, 210)
+static void bdisc(int32_t cx, int32_t cy, int32_t r, uint16_t c)  /* a filled circle, row by row */
+{
+    int32_t dy;
+    for (dy = -r; dy <= r; dy++) {
+        int32_t w = (int32_t)(fm_sqrtf((float)(r * r - dy * dy)) + 0.5f);
+        cv_rect(cx - w, cy + dy, 2 * w + 1, 1, c);
+    }
+}
+static void draw_breath(void)
+{
+    static const char *const KIND[] = {"ARRIVAL", "DROP-IN", "ROUND", "RELEASE", "HOLD", "RECOVERY", "SPACE",
+                                       "INTEGRATE", "END"};
+    static const char *const DIR[] = {"", "IN", "OUT", "HOLD"};
+    char t[32], v[12];
+    int sess = proj.par[P_SESSION], kind = en_bg_kind < 9 ? en_bg_kind : 8, dir = en_bg_dir & 3, i, bar8;
+    float lv = en_bg_level, tempo = (float)(proj.par[P_TEMPO] > 0 ? proj.par[P_TEMPO] : 60);
+    int32_t r, cxb = 190, cyb = 60, x;
+    /* the session's name, or the pattern on its own */
+    if (sess > 0) {
+        caps(t, bg_session_name(sess), sizeof t);
+    } else {
+        en_param_text(P_BPAT, proj.par[P_BPAT], v);
+        t[0] = 0;
+        caps(t, proj.par[P_BPAT] ? "Pattern " : "No session", sizeof t);
+        for (i = 0; t[i]; i++)
+            ;
+        for (x = 0; v[x] && i < 30 && proj.par[P_BPAT]; x++)
+            t[i++] = v[x];
+        t[i] = 0;
+    }
+    cv_text(12, 6, &FONT_XS, t, K_DIM);
+    /* the block, big; under it the round and the pattern */
+    if (sess > 0 || proj.par[P_BPAT]) {
+        const char *k = sess > 0 ? KIND[kind] : proj.par[P_BPAT] ? "BREATHE" : "FREE";
+        const felucca_font_t *f = text_w(&FONT_L, k) <= 134 ? &FONT_L : &FONT_M;   /* the left column */
+        x = cv_text(12, f == &FONT_L ? 26 : 32, f, k, K_TEXT);
+        if (kind == BG_ROUND && en_bg_round && sess > 0) {
+            itoa_u(en_bg_round, v);
+            cv_text(x + 6, 34, &FONT_M, v, K_TEXT);
+        }
+        t[0] = 0;
+        if (kind == BG_ROUND || kind == BG_DROPIN) {
+            en_param_text(P_BPAT, en_bg_pat, v);
+            caps(t, v, sizeof t);
+            x = cv_text(12, 64, &FONT_M, t, K_BREATH);
+            {
+                float bpm = bg_bpm_breaths(en_bg_pat, tempo);
+                int tenths = (int)(bpm * 10.0f + 0.5f);
+                itoa_u((uint32_t)(tenths / 10), v);
+                for (i = 0; v[i]; i++)
+                    ;
+                if (tenths % 10) {
+                    v[i++] = '.';
+                    v[i++] = (char)('0' + tenths % 10);
+                }
+                v[i] = 0;
+                cv_text(x + 8, 72, &FONT_XS, v, K_DIM);
+                cv_text(x + 10 + text_w(&FONT_XS, v), 72, &FONT_XS, "/MIN", K_DIM);
+            }
+        }
+    } else {
+        cv_text(12, 26, &FONT_L, "FREE", K_DIM);
+        cv_text(12, 64, &FONT_XS, "SESSION: KNOB 1", K_DIM);
+        cv_text(12, 80, &FONT_XS, "BREATH: KNOB 2", K_DIM);
+    }
+    /* the circle: the breath's level */
+    bdisc(cxb, cyb, 42, K_BREATH_T);
+    bdisc(cxb, cyb, 40, K_BG);
+    if (lv >= 0.0f) {
+        r = 10 + (int32_t)(29.0f * (lv > 1.0f ? 1.0f : lv) + 0.5f);
+        bdisc(cxb, cyb, r, dir == BG_HELD ? K_FROST : K_BREATH);
+        if (DIR[dir][0])
+            text_c(cxb, cyb - 8, &FONT_B, DIR[dir], r >= 18 ? K_BG : K_TEXT);
+    }
+    /* the phrase: eight bars, the one we're in lit */
+    bar8 = (int)en_bg_bar % 8;
+    for (i = 0; i < 8; i++)
+        cv_round(12 + i * 13, 102, 9, 9, 3, i < bar8 ? K_BREATH_T : i == bar8 ? K_BREATH : K_LINE);
+    /* the time: left in the session, or since its start */
+    if (sess > 0 && kind != 8) {
+        float secs = en_bg_left >= 0.0f ? en_bg_left * 4.0f * 60.0f / tempo : en_bg_bar * 4.0f * 60.0f / tempo;
+        int sec = (int)(secs + 0.5f);
+        itoa_u((uint32_t)(sec / 60), t);
+        for (i = 0; t[i]; i++)
+            ;
+        t[i++] = ':';
+        t[i++] = (char)('0' + sec % 60 / 10);
+        t[i++] = (char)('0' + sec % 10);
+        t[i] = 0;
+        x = cv_text(12, 118, &FONT_B, t, K_TEXT);
+        cv_text(x + 6, 120, &FONT_XS, en_bg_left >= 0.0f ? "LEFT" : "IN", K_DIM);
+    } else if (sess > 0) {
+        cv_text(12, 118, &FONT_B, "COMPLETE", K_TEXT);
+    }
+    if (proj.par[P_BSOUND]) {                    /* what carries the breath */
+        en_param_text(P_BSOUND, proj.par[P_BSOUND], v);
+        caps(t, v, sizeof t);
+        text_c(cxb, 112, &FONT_XS, t, K_DIM);
+    }
+}
+
 static void draw_main(void)
 {
     uint32_t h = hash(2166136261u, pool_abs() | (uint32_t)proj.par[P_ROOT] << 12 | (uint32_t)en_frozen << 16 | proj.piece << 24 |
                                         (uint32_t)en_playing << 17 | (uint32_t)proj.par[P_MODE] << 20), i;
     if (ui.frame % 3u)                           /* the garden moves slowly: 20 frames a second is plenty */
         return;
+    if (BREATH_VIEW(ui.view) && !ui.help) {     /* the breath pages: the breath */
+        h = hash(hash(hash(0x42524541u, (uint32_t)(en_bg_level * 48.0f + 2.0f) | (uint32_t)en_bg_dir << 8 |
+                                            (uint32_t)en_bg_kind << 12 | (uint32_t)en_bg_pat << 16 |
+                                            (uint32_t)en_bg_round << 20),
+                      (uint32_t)en_bg_bar | (uint32_t)(en_bg_left * 0.25f) << 16),
+                 (uint32_t)proj.par[P_SESSION] | (uint32_t)proj.par[P_BPAT] << 8 | (uint32_t)proj.par[P_BSOUND] << 12 |
+                     (uint32_t)proj.par[P_TEMPO] << 16);
+        if (h == ui.sig[1])
+            return;
+        ui.sig[1] = h;
+        cv_begin(240, MAIN_H, K_BG);
+        draw_breath();
+        cv_blit(0, MAIN_Y);
+        return;
+    }
     if (ui.help) {
         h = hash(0x48454C50u, ui.help);
         if (h != ui.sig[1]) {
@@ -955,7 +1105,7 @@ static void draw_knobs(void)
         cv_rect(4, 5, xt - 9, 1, K_LINE);
         cv_text(xt, -1, &FONT_XS, t, K_ACC);
         for (k = 0; k < NVIEWS; k++)
-            cv_round(xd + k * 6, 3, 4, 4, 2, k == ui.view ? K_ACC : K_LINE);
+            cv_round(xd + k * 6, 3, 4, 4, 2, k == view_pos(ui.view) ? K_ACC : K_LINE);
     }
     for (i = 0; i < 4; i++) {
         int k = VIEW_KNOB[ui.view][i], lo, hi, v, hot = now_touch && ui.touched == (int)i;
@@ -1450,6 +1600,7 @@ static void speak_dump(void)
 void ui_init(void)
 {
     memset(&ui, 0, sizeof ui);
+    ui.view = V_BREATH;                          /* BreatheFM opens on the breath */
     ui.touched = -1;
     lcd_fill(0, 0, 240, 240, K_BG);
     if (!en_playing)
