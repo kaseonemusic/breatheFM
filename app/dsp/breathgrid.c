@@ -56,6 +56,7 @@ void bg_pattern(int pat, float pos, bg_where_t *w)
     w->step_len = 0.0f;
     w->bar = pos / SPB;
     w->left = -1.0f;
+    w->round_pos = w->round_len = 0.0f;
     breath_at(pat, pos, w);
 }
 
@@ -82,8 +83,8 @@ static bg_step_t infinite_step(int i)
 
 void bg_locate(int s, float pos, bg_where_t *w)
 {
-    float at = 0.0f;
-    int i, n;
+    float at = 0.0f, r_at = 0.0f;                    /* where the round we're in started */
+    int i, n, prev_round = -1;
     bg_step_t st = {BG_DONE, BG_PFREE, 0, 0};
     if (pos < 0.0f)
         pos = 0.0f;
@@ -96,6 +97,9 @@ void bg_locate(int s, float pos, bg_where_t *w)
         float len;
         st = s == INFINITE ? infinite_step(i) : BG_STEPS[BG_TEMPLATES[s - 1].first + i];
         len = (float)st.bars * SPB;
+        if ((st.kind == BG_ROUND || st.kind == BG_DROPIN) && (int)st.round * 2 + (st.kind == BG_DROPIN) != prev_round)
+            r_at = at;                               /* a round's first pattern */
+        prev_round = st.kind == BG_ROUND || st.kind == BG_DROPIN ? (int)st.round * 2 + (st.kind == BG_DROPIN) : -1;
         if (pos < at + len) {
             w->kind = st.kind;
             w->pat = st.pat;
@@ -106,6 +110,19 @@ void bg_locate(int s, float pos, bg_where_t *w)
             w->bar = pos / SPB;
             w->left = s == INFINITE ? -1.0f : (float)BG_TEMPLATES[s - 1].total - pos / SPB;
             breath_at(st.pat, w->in_step, w);
+            w->round_pos = w->round_len = 0.0f;
+            if (st.kind == BG_ROUND || st.kind == BG_DROPIN) {
+                int k;
+                float rl = at + len - r_at;
+                for (k = i + 1; k < n && s != INFINITE; k++) {   /* the round's later patterns */
+                    bg_step_t nx = BG_STEPS[BG_TEMPLATES[s - 1].first + k];
+                    if (nx.kind != st.kind || nx.round != st.round)
+                        break;
+                    rl += (float)nx.bars * SPB;
+                }
+                w->round_pos = pos - r_at;
+                w->round_len = rl;
+            }
             return;
         }
         at += len;
@@ -120,6 +137,7 @@ void bg_locate(int s, float pos, bg_where_t *w)
     w->left = 0.0f;
     w->phase = 0.0f;
     w->breath = 0;
+    w->round_pos = w->round_len = 0.0f;
 }
 
 /* the curves, x 0..1 through an inhale (0 to 1) or an exhale (1 to 0):

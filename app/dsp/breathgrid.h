@@ -46,6 +46,8 @@ typedef struct {
     float left;                                      /* bars to the session's end (-1 Infinite) */
     float phase;                                     /* 0..1 through the breath (a pattern only) */
     int32_t breath;                                  /* which breath of the step */
+    float round_pos, round_len;                      /* sixteenths into the whole round (all its patterns), its
+                                                      * length; 0 outside a round (and for a pattern on its own) */
 } bg_where_t;
 
 /* where pos (sixteenths from the start) falls in session s (1..); s 0: nothing (kind BG_ARRIVAL, free) */

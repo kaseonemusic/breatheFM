@@ -1,0 +1,24 @@
+# T4 Daily Dose: Three Rounds (24:00) with Voice carrying the breath and the tide on (Round, depth 50): each
+# round starts with the breath clear, ebbs in the middle and comes back for the end and the release
+wait 100
+par 18 60
+par 19 9
+par 20 1
+par 16 16
+par 22 1
+par 0 80
+par 1 30
+par 3 35
+par 30 85
+par 31 80
+par 32 0
+par 33 2
+par 34 60
+par 35 0
+par 36 50
+par 28 4
+wav session_daily_dose_voice.wav
+wait 1443000
+breathlog
+wavstop
+expect peak_db_max -0.5

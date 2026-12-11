@@ -58,6 +58,7 @@ enum {
     P_SWING, P_HATS,                                  /* pulse: swing, the hats' colour */
     P_SESSION, P_BPAT, P_BSWELL, P_BDIP, P_BSHAPE,    /* the Breath Grid: session, pattern, the pad's swell, its dip, its shape */
     P_BSOUND, P_BSLEVEL,                              /* the breath's sound (Pad, Ocean, Voice) and its level */
+    P_BLFO, P_BLDEPTH, P_BLTGT,                       /* the breath's tide: its length (a round, or bars), depth, what it moves */
     P_NPARAMS
 };
 typedef struct {
@@ -109,7 +110,7 @@ extern volatile float en_pad_amp[EN_NPAD];     /* and how loud */
 /* the Breath Grid (breathgrid.h): where the session is, and the breath's level (-1: the pad breathes free) */
 #define EN_NPIECE_PARAMS P_SESSION              /* the pieces' recipes stop here; the Breath Grid's are the player's */
 extern volatile uint8_t en_bg_kind, en_bg_pat, en_bg_round;
-extern volatile float en_bg_bar, en_bg_left, en_bg_level;
+extern volatile float en_bg_bar, en_bg_left, en_bg_level, en_bg_tide;
 
 /* the pure parts, for the tests and the screen */
 uint32_t en_euclid(int k, int n, int rot);     /* Bjorklund's pattern, as a bitmask (bit 0 = step 0) */

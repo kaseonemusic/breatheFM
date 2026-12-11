@@ -29,13 +29,13 @@ run amb sh -c "$CC -O2 -ffp-contract=off -std=c99 -Wall -Wextra -Wdouble-promoti
 run breathgrid sh -c "$CC -O2 -std=c99 -Wall -Wextra -Wdouble-promotion -Werror -Iapp/dsp -Ibase/include \
     -c app/dsp/breathgrid.c -o $OUT/breathgrid.o && $CC -O2 -std=c99 -Wall -Wextra -Werror -Iapp/dsp -Ibase/include \
     -o $OUT/breathgrid_test tests/host/breathgrid_test.c $OUT/breathgrid.o -lm && $OUT/breathgrid_test"
-if [ -f $B/amb.fwsc ]; then
-    run ota-entry sh -c "$CC -w -o $OUT/ota_test base/tests/ota_test.c && $OUT/ota_test $B/amb.fwsc"
-    run update-loader sh -c "head -c 100000 $B/amb.bin > $OUT/old_app.bin && \
+if [ -f $B/breathefm.fwsc ]; then
+    run ota-entry sh -c "$CC -w -o $OUT/ota_test base/tests/ota_test.c && $OUT/ota_test $B/breathefm.fwsc"
+    run update-loader sh -c "head -c 100000 $B/breathefm.bin > $OUT/old_app.bin && \
         $PY base/tools/fm1pkg_make.py $OUT/old_app.bin $B/loader/ota.bin $OUT/old.fwsc >/dev/null && \
-        $CC -w -o $OUT/ldr_test base/tests/ldr_test.c && $OUT/ldr_test $OUT/old.fwsc $B/amb.fwsc"
+        $CC -w -o $OUT/ldr_test base/tests/ldr_test.c && $OUT/ldr_test $OUT/old.fwsc $B/breathefm.fwsc"
 else
-    echo "  skip update path (no $B/amb.fwsc: ./build.sh)"
+    echo "  skip update path (no $B/breathefm.fwsc: ./build.sh)"
 fi
 run host-build sh build.sh --host
 if command -v emcc >/dev/null 2>&1; then
@@ -47,7 +47,7 @@ fi
 for s in tests/scenarios/*.amb; do
     n=$(basename "$s" .amb)
     mkdir -p "$B/scenarios/$n"
-    run "scenario-$n" $B/host/amb_host "$s" "$B/scenarios/$n"
+    run "scenario-$n" $B/host/breathefm_host "$s" "$B/scenarios/$n"
 done
 [ $FAIL -eq 0 ] && echo "all tests passed" || echo "TESTS FAILED"
 exit $FAIL

@@ -73,6 +73,7 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
                                                  "Integration", "End"}[en_bg_kind] : "?",
                (const char *[]){"Free", "4/8", "2/4", "4/4", "2/2", "1/1", ".5/.5"}[en_bg_pat % 7], en_bg_round,
                (double)en_bg_level, (double)en_bg_left);
+        printf("tide %.3f\n", (double)en_bg_tide);
         return 1;
     }
     if (!strcmp(cmd, "battery")) {               /* battery N: plat_battery as N (-1..4), "battery off" its own */

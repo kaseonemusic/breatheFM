@@ -35,8 +35,10 @@ static const en_param_t PARAMS[P_NPARAMS] = {
     {"Swing", 0, 100, 0},     {"Hats", 0, 100, 50},
     {"Session", 0, 15, 0},    {"Breath", 0, BG_NPAT - 1, 0}, {"Swell", 0, 100, 80}, {"Dip", 0, 100, 70},
     {"Shape", 0, BG_NSHAPE - 1, BG_SHAPE_BREATH}, {"Sound", 0, 2, 0}, {"Breath lvl", 0, 100, 60},
+    {"Tide", 0, 4, 0},       {"Tide depth", 0, 100, 50}, {"Tide on", 0, 1, 0},
 };
 static const char *const BSOUND_NAME[3] = {"Pad", "Ocean", "Voice"};
+static const char *const TIDE_NAME[5] = {"Round", "8 bars", "16 bars", "32 bars", "64 bars"};
 const en_param_t *en_param_info(int i) { return (i >= 0 && i < P_NPARAMS) ? &PARAMS[i] : &PARAMS[0]; }
 
 /* the pieces: eight recipes for the whole garden (the FM-1's PRESETS, the web app's cards). Tune and
@@ -112,6 +114,10 @@ void en_param_text(int i, int v, char *b)
         s = BG_SHAPE_NAME[(unsigned)v < BG_NSHAPE ? v : 0];
     else if (i == P_BSOUND)
         s = BSOUND_NAME[(unsigned)v < 3u ? v : 0];
+    else if (i == P_BLFO)
+        s = TIDE_NAME[(unsigned)v < 5u ? v : 0];
+    else if (i == P_BLTGT)
+        s = v ? "All" : "Breath";
     if (s) {
         int k = 0;
         while (s[k] && k < 9) {
@@ -422,6 +428,8 @@ static int bg_shape;
 /* what the breath does now (bg_phase: BG_IN, BG_OUT, BG_HELD, BG_FREE), how far through, how long (s) */
 static int bs_dir;
 static float bs_x, bs_secs;
+/* the tide: the breath itself breathes, slowly. 1 full .. 1 - depth; the music's share of it (Tide on All) */
+static float tide = 1.0f, tide_music = 1.0f, bg_dip;
 static int32_t bg_count = -1;
 static int bg_rhythm = 1;                       /* the pulse plays (a session: in rounds only) */
 /* a pattern on its own: the one breathing now, from where (sixteenths), and the one asked for, which takes over at
@@ -429,7 +437,7 @@ static int bg_rhythm = 1;                       /* the pulse plays (a session: i
 static int bg_pat = BG_PFREE;
 static float bg_origin, bg_switch = -1.0f;
 volatile uint8_t en_bg_kind, en_bg_pat, en_bg_round;
-volatile float en_bg_bar, en_bg_left, en_bg_level = -1.0f;
+volatile float en_bg_bar, en_bg_left, en_bg_level = -1.0f, en_bg_tide = 1.0f;
 
 static float breath(float t)                    /* rise, hang, fall, a short rest */
 {
@@ -1237,9 +1245,9 @@ static void apply(int p, int v)
     case P_BSWELL:
     case P_BDIP:
     case P_BSOUND: {                             /* Ocean or Voice carry the breath: the pad swells gently under it */
-        float dip = (float)par[P_BDIP] * 0.01f * (par[P_BSOUND] ? 0.35f : 1.0f);
+        bg_dip = (float)par[P_BDIP] * 0.01f * (par[P_BSOUND] ? 0.35f : 1.0f);
         bg_peak = 0.3f + 0.7f * (float)par[P_BSWELL] * 0.01f;
-        bg_floor = bg_peak * (1.0f - dip);
+        bg_floor = bg_peak * (1.0f - bg_dip);
         break;
     }
     case P_BSHAPE: bg_shape = v; break;
@@ -1759,6 +1767,7 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
     render_bells(n);
     render_drums(n);
     render_breath(n);
+    gain *= tide_music;
     for (j = 0; j < n; j++) {
         float wl, wr, l, r, el, er, xl, xr;
         echoes(esend[j] * eg, &el, &er, &xl, &xr);
@@ -1793,7 +1802,7 @@ static float onset(float t, float rise) { float a = 1.0f - fm_minf(t / rise, 1.0
 static void breath_sound_step(void)                  /* once a chunk, after breath_step */
 {
     const int snd = par[P_BSOUND];
-    const float lvl = (float)par[P_BSLEVEL] * 0.01f;
+    const float lvl = (float)par[P_BSLEVEL] * (float)par[P_BSLEVEL] * 0.0001f * tide;   /* a gentle curve */
     float t = bs_x * bs_secs;                        /* seconds into this part of the breath */
     bn_tgt = 0.0f;
     if (snd == 1 && bg_lv >= 0.0f) {
@@ -1802,10 +1811,10 @@ static void breath_sound_step(void)                  /* once a chunk, after brea
             bn_wob = 0.75f + 0.5f * frand();
             bn_wobt = 40.0f + 80.0f * frand();
         }
-        f = (220.0f + 2600.0f * lv * lv * fm_sqrtf(lv)) * (0.85f + 0.3f * bn_wob);
+        f = (160.0f + 1250.0f * lv * fm_sqrtf(lv)) * (0.85f + 0.3f * bn_wob);   /* dark, far off */
         svf_coefs(bn_c[0], f, 0.9f);
         svf_coefs(bn_c[1], f * 1.12f, 0.9f);
-        bn_tgt = (0.12f + 0.88f * lv * fm_sqrtf(lv)) * 1.6f;
+        bn_tgt = (0.15f + 0.85f * lv * fm_sqrtf(lv)) * 1.6f;
         bn_k = 0.0015f;
     } else if (snd == 2) {
         if (bs_dir == BG_IN) {
@@ -1848,7 +1857,9 @@ static void render_breath(uint32_t n)
             svf_bp(bn_c[1], bn_s + 2, bnoise(), &r);
             l *= bn_amp;
             r *= bn_amp;
-            rsend[j] += (l + r) * 0.25f;
+            rsend[j] += (l + r) * 0.9f;               /* most of it in the plate: atmosphere */
+            l *= 0.45f;
+            r *= 0.45f;
         } else {
             float x = bnoise(), in, out, b1, b2;
             in = svf_bp(bn_c[2], bn_s + 4, x, &lp) * 1.1f + lp * 0.25f;              /* the nose: a hiss */
@@ -1856,8 +1867,9 @@ static void render_breath(uint32_t n)
             b2 = svf_bp(bn_c2, bn_s + 8, x, &lp);
             out = (b1 + 0.7f * b2 + 0.3f * lp) * 1.2f;                              /* the mouth: "haa" */
             l = (in * (1.0f - bn_ex) + out * bn_ex) * bn_amp;
+            rsend[j] += l * 0.5f;                    /* into the room with the music */
+            l *= 0.55f;
             r = l;
-            rsend[j] += l * 0.15f;
         }
         mixl[j] += l;
         mixr[j] += r;
@@ -1900,6 +1912,25 @@ static void breath_step(void)
         bgw.bar = pos * (1.0f / 16.0f);
     }
     bg_lv = en_playing ? bg_level(&bgw, bg_shape) : -1.0f;
+    {                                           /* the tide: full at a round's start and end, an ebb between */
+        static const float TIDE_BARS[5] = {32.0f, 8.0f, 16.0f, 32.0f, 64.0f};
+        const float depth = (float)par[P_BLDEPTH] * 0.01f;
+        float u = -1.0f;
+        if (bgw.kind == BG_ROUND || bgw.kind == BG_DROPIN) {
+            int r = par[P_BLFO];
+            if (r == 0 && bgw.round_len > 0.0f)
+                u = bgw.round_pos / bgw.round_len;
+            else {
+                float len = TIDE_BARS[(unsigned)r < 5u ? r : 0] * 16.0f;
+                float p = bgw.round_len > 0.0f ? bgw.round_pos : bgw.in_step;   /* from the round's (pattern's) start */
+                u = p / len - (float)(int)(p / len);
+            }
+        }
+        tide = u < 0.0f ? 1.0f : 1.0f - depth * 0.5f * (1.0f - fm_cosf(2.0f * FM_PI * u));
+        tide_music = par[P_BLTGT] ? 1.0f - 0.4f * (1.0f - tide) : 1.0f;      /* the music moves less: 40% */
+        if (!par[P_BSOUND])                     /* the pad is the breath: its dip ebbs and flows */
+            bg_floor = bg_peak * (1.0f - bg_dip * (0.25f + 0.75f * tide));
+    }
     {
         float beats;
         bs_dir = en_playing ? bg_phase(&bgw, &bs_x, &beats) : BG_FREE;
@@ -1923,6 +1954,7 @@ static void breath_step(void)
     en_bg_bar = bgw.bar;
     en_bg_left = bgw.left;
     en_bg_level = bg_lv;
+    en_bg_tide = tide;
 }
 
 static void control(uint32_t n)                 /* once a chunk: the slow things */

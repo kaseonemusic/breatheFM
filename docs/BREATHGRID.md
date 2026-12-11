@@ -1,4 +1,6 @@
-# The Breath Grid (working notes for the fork)
+# BreatheFM: working notes
+
+BreatheFM (working name while it was built: the Breath Grid fork).
 
 A fork of AMB-1 1.3.2 by Charles Vestal (MPL-2.0) for breathwork sessions, by Casey McCune. This file tracks what
 the fork adds. AMB-1's own docs stand as they are.
@@ -28,7 +30,10 @@ New parameters (after AMB-1's, so its pieces are unchanged; the player's, not th
 | 31 | Dip | 0..100 | how far the exhale lets it fall (100: to silence) |
 | 32 | Shape | Breath, V, U | Breath (default): matched to Casey's own 4/4 breath, an onset at the start of the inhale, a rise to the top, then straight down through the exhale. V: straight lines. U: rounded over the top (soft, hard to follow) |
 | 33 | Sound | Pad, Ocean, Voice | what carries the breath. Pad: the pad alone. Ocean: a wave in on the inhale, its wash out on the exhale, quiet through holds. Voice: a breath after Casey's (a nasal hiss in, a "haa" out), silent through holds. With Ocean or Voice the pad's dip is a third as deep, so the sound leads |
-| 34 | Breath lvl | 0..100 | the Ocean or Voice level |
+| 34 | Breath lvl | 0..100 | the Ocean or Voice level (a gentle curve: 60, the default, sits about 12 dB under the music; 100 about 3 dB under) |
+| 35 | Tide | Round, 8, 16, 32, 64 bars | the breath's own slow breathing. Round: one swell per round (full at its start and end, an ebb between; a round's patterns count as one). Outside a session, Round means 32 bars |
+| 36 | Tide depth | 0..100 | how far it ebbs (50: to half). With Sound on Pad it ebbs the pad's dip instead: the breath gets shallower mid-round |
+| 37 | Tide on | Breath, All | All: the music follows the tide too, at 40% of the depth |
 
 Infinite: a 32-bar arrival, then 64-bar 4/4 rounds, each followed by a hold set (the hold grows 16, 24, 32, 40 bars,
 then stays at 40) and 16 bars of space, until stopped.
@@ -44,14 +49,23 @@ then stays at 40) and 16 bars of space, until stopped.
 - A pattern asked for within a sixteenth after the bottom of a breath starts from that bottom.
 - `tests/scenarios/breath_sounds.amb`: Pad, Voice and Ocean on 4/4, 4/8 and 2/2.
 
+## Milestone 1c: in the mix, the tide, the name (done)
+
+- Voice and Ocean sit back: about 12 and 11 dB under the music at the default level, with more of them in the
+  plate. Ocean is darker (its filter opens to about 1.4 kHz, not 2.8) and mostly reverb.
+- The tide (an LFO over the round): the breath sound is clear when a round starts, ebbs through the middle and
+  comes back for the end and the release. Release, hold and recovery are never ebbed.
+- The firmware is BreatheFM: `breathefm.fwsc`, `breathefm_host`, USB names, the splash. Identity `FM-1_444` is a
+  placeholder: check it's free on The Firmware Hub before the first release.
+
 ## Trying it in the simulator
 
 ```
 ./build.sh --host
 mkdir -p app/build/demo
-app/build/host/amb_host tests/scenarios/breath_patterns.amb app/build/demo
-app/build/host/amb_host tests/scenarios/session_one_round.amb app/build/demo
-app/build/host/amb_host tests/scenarios/breath_sounds.amb app/build/demo
+app/build/host/breathefm_host tests/scenarios/breath_patterns.amb app/build/demo
+app/build/host/breathefm_host tests/scenarios/session_one_round.amb app/build/demo
+app/build/host/breathefm_host tests/scenarios/breath_sounds.amb app/build/demo
 ```
 
 Script commands added in `app/host.c`: `par N V` (set parameter N to V) and `breathlog` (print where the session is).

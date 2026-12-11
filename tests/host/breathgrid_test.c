@@ -29,6 +29,10 @@ int main(void)
     bg_locate(s, at_bar(553), &w); CHECK(w.kind == BG_ROUND && w.pat == BG_P11, "round 4 1/1 at 553");
     bg_locate(s, at_bar(633), &w); CHECK(w.kind == BG_INTEGRATION && NEAR(w.left, 96.0f), "integration, 96 left");
     bg_locate(s, at_bar(729), &w); CHECK(w.kind == BG_DONE, "done");
+    /* round 4 (2/2 then 1/1, bars 513..584): one round, 72 bars, wherever in it */
+    bg_locate(8, at_bar(553), &w); CHECK(NEAR(w.round_len, 72.0f * 16.0f) && NEAR(w.round_pos, 40.0f * 16.0f), "round 4 as one: %f %f", w.round_len, w.round_pos);
+    bg_locate(8, at_bar(513), &w); CHECK(NEAR(w.round_pos, 0.0f), "round 4 starts");
+    bg_locate(8, at_bar(170), &w); CHECK(w.round_len == 0.0f, "no round in a hold");
     /* every template's total, step by step */
     for (s = 1; s <= 14; s++) {
         bg_locate(s, at_bar((float)bg_session_bars(s)), &w);
