@@ -18,7 +18,11 @@ extern const float BG_PAT_IN[BG_NPAT], BG_PAT_OUT[BG_NPAT];   /* beats */
 
 /* blocks */
 enum { BG_ARRIVAL, BG_DROPIN, BG_ROUND, BG_RELEASE, BG_HOLD, BG_RECOVERY, BG_SPACE, BG_INTEGRATION, BG_DONE,
+       BG_CLOSE,                                     /* a round ended by hand, or a generative round's end: in 4 beats,
+                                                      * held 5, out 7 (at 60: 4 s, 5 s, 7 s; 4 bars) */
+       BG_BREAK,                                     /* between generative rounds: free breathing */
        BG_NKIND };
+#define BG_CLOSE_BARS 4
 extern const char *const BG_KIND_NAME[BG_NKIND];
 
 typedef struct {
@@ -49,10 +53,14 @@ typedef struct {
     int32_t breath;                                  /* which breath of the step */
     float round_pos, round_len;                      /* sixteenths into the whole round (all its patterns), its
                                                       * length; 0 outside a round (and for a pattern on its own) */
+    int32_t breaths_left;                            /* breaths to the round's end, this one counted; -1 unknown */
 } bg_where_t;
 
 /* where pos (sixteenths from the start) falls in session s (1..); s 0: nothing (kind BG_ARRIVAL, free) */
 void bg_locate(int s, float pos, bg_where_t *w);
+
+/* the start (sixteenths) of the first block of kind at or after pos in session s; -1 none (or Endless) */
+float bg_next_start(int s, float pos, int kind);
 
 /* a breath pattern on its own (no session): where pos falls */
 void bg_pattern(int pat, float pos, bg_where_t *w);

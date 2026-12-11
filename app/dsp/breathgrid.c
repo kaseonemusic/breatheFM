@@ -10,7 +10,7 @@ const float BG_PAT_IN[BG_NPAT] = {0.0f, 4.0f, 2.0f, 4.0f, 2.0f, 1.0f, 0.5f};
 const float BG_PAT_OUT[BG_NPAT] = {0.0f, 8.0f, 4.0f, 4.0f, 2.0f, 1.0f, 0.5f};
 const char *const BG_SHAPE_NAME[BG_NSHAPE] = {"Breath", "V", "U"};
 const char *const BG_KIND_NAME[BG_NKIND] = {"Arrival", "Drop-in", "Round", "Release", "Hold", "Recovery", "Space",
-                                            "Integration", "End"};
+                                            "Integration", "End", "Close", "Break"};
 
 #define SPB 16.0f                                    /* sixteenths a bar */
 #define INFINITE (BG_NTEMPLATES + 1)
@@ -64,6 +64,7 @@ void bg_pattern(int pat, float pos, bg_where_t *w)
     w->bar = pos / SPB;
     w->left = -1.0f;
     w->round_pos = w->round_len = 0.0f;
+    w->breaths_left = -1;
     breath_at(pat, pos, w);
 }
 
@@ -118,15 +119,22 @@ void bg_locate(int s, float pos, bg_where_t *w)
             w->left = s == INFINITE ? -1.0f : (float)BG_TEMPLATES[s - 1].total - pos / SPB;
             breath_at(st.pat, w->in_step, w);
             w->round_pos = w->round_len = 0.0f;
+            w->breaths_left = -1;
             if (st.kind == BG_ROUND || st.kind == BG_DROPIN) {
                 int k;
-                float rl = at + len - r_at;
+                float rl = at + len - r_at, bl = (BG_PAT_IN[st.pat] + BG_PAT_OUT[st.pat]) * 4.0f;
+                w->breaths_left = bl > 0.0f ? (int32_t)(len / bl + 0.5f) - w->breath : -1;
                 for (k = i + 1; k < n && s != INFINITE; k++) {   /* the round's later patterns */
                     bg_step_t nx = BG_STEPS[BG_TEMPLATES[s - 1].first + k];
                     if (nx.kind != st.kind || nx.round != st.round)
                         break;
                     rl += (float)nx.bars * SPB;
+                    bl = (BG_PAT_IN[nx.pat] + BG_PAT_OUT[nx.pat]) * 4.0f;
+                    if (bl > 0.0f && w->breaths_left >= 0)
+                        w->breaths_left += (int32_t)((float)nx.bars * SPB / bl + 0.5f);
                 }
+                if (s == INFINITE)
+                    w->breaths_left = (int32_t)(len / 32.0f + 0.5f) - w->breath;
                 w->round_pos = pos - r_at;
                 w->round_len = rl;
             }
@@ -145,6 +153,22 @@ void bg_locate(int s, float pos, bg_where_t *w)
     w->phase = 0.0f;
     w->breath = 0;
     w->round_pos = w->round_len = 0.0f;
+    w->breaths_left = -1;
+}
+
+float bg_next_start(int s, float pos, int kind)
+{
+    float at = 0.0f;
+    int i;
+    if (s < 1 || s > BG_NTEMPLATES)
+        return -1.0f;
+    for (i = 0; i < BG_TEMPLATES[s - 1].n; i++) {
+        bg_step_t st = BG_STEPS[BG_TEMPLATES[s - 1].first + i];
+        if (st.kind == kind && at >= pos)
+            return at;
+        at += (float)st.bars * SPB;
+    }
+    return -1.0f;
 }
 
 /* the curves, x 0..1 through an inhale (0 to 1) or an exhale (1 to 0):
@@ -211,6 +235,14 @@ static void seg_at(const bg_where_t *w, seg_t *g)
         break;
     case BG_HOLD:
         SEG(BG_HELD, 0.0f, w->step_len * 0.25f, HOLD_LV, HOLD_LV);
+        break;
+    case BG_CLOSE:                                   /* 16 beats: in, a pause, a long out */
+        if (b < 4.0f)
+            SEG(BG_IN, 0.0f, 4.0f, 0.0f, 1.0f);
+        else if (b < 9.0f)
+            SEG(BG_HELD, 4.0f, 9.0f, 1.0f, 1.0f);
+        else
+            SEG(BG_OUT, 9.0f, 16.0f, 1.0f, 0.0f);
         break;
     case BG_RECOVERY:                                /* 16 beats: deep inhale, held about 10 s, let go */
         if (b < 4.0f)

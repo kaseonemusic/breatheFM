@@ -1,0 +1,27 @@
+# no session, generative rounds: 4/4, 10 breaths a round, 16-bar breaks (the garden darker in them). Round 1 with
+# the pad carrying the breath (its resonant peak, Level 70); round 2 with Ocean at 70; round 3 Voice at 70, ended
+# by hand (REC) after a few breaths: in, a pause, a long out, the break
+# params: 33 Sound 34 Level 31 Dip 38 Air 40 Breaths 41 Break
+wait 100
+par 18 60
+par 19 9
+par 20 1
+par 16 16
+par 22 0
+par 0 80
+par 1 30
+par 3 35
+par 31 70
+par 29 3
+par 40 1
+par 41 1
+wav rounds_demo.wav
+wait 158000
+par 33 1
+wait 160000
+par 33 2
+wait 40000
+tap REC
+wait 150000
+wavstop
+expect peak_db_max -0.5

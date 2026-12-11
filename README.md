@@ -16,9 +16,10 @@ and falling with the breath, Ocean and Voice breath sounds, the tide, and the br
 
 | | |
 |---|---|
-| HOME | **Breath**: Session, Breath (the pattern), Sound (Pad, Ocean, Voice), Level. Again: AMB-1's Garden |
-| ENV | The Pad. Again: **Breathing**: Swell, Dip, Shape (Breath, V, U), Air |
-| GLO | Setup. Again: **Tide**: Tide (Round or bars), Depth, Moves (Breath, All), Clock in (As sent, Half) |
+| HOME | **Breath**: Session, Breath (the pattern), Breaths (a round, without a session), Break. Again: AMB-1's Garden |
+| ENV | The Pad. Again: **Breathing**: Sound (Pad, Ocean, Voice), Level, Dip, Air |
+| GLO | Setup. Again: **Tide**: Tide (Round or bars), Depth, Shape (Breath, V, U), Clock in (As sent, Half) |
+| REC | In a round: ends it on the breath (in, a pause, a long out). Otherwise Freeze |
 | SELECT | Steps through all the pages, starting from Breath |
 
 Sessions: the fourteen templates of The Breath Grid (One Round to Ceremony 120) and Endless. A pattern on its

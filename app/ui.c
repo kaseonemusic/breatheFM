@@ -45,9 +45,9 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {P_PULSE, P_HITS, P_SWING, P_HATS},
     {P_ECHO, P_ETIME, P_REVERB, P_SIZE},
     {P_ROOT, P_TUNE, P_MIDI, K_LEDS},
-    {P_SESSION, P_BPAT, P_BSOUND, P_BSLEVEL},
-    {P_BSWELL, P_BDIP, P_BSHAPE, P_AIR},
-    {P_BLFO, P_BLDEPTH, P_BLTGT, P_CLKDIV},
+    {P_SESSION, P_BPAT, P_BROUND, P_BBREAK},
+    {P_BSOUND, P_BSLEVEL, P_BDIP, P_AIR},
+    {P_BLFO, P_BLDEPTH, P_BSHAPE, P_CLKDIV},
 };
 static const char *const KNOB_LABEL[NVIEWS][4] = {
     {"Tempo", "Evolve", "Motion", "Drift"},
@@ -57,30 +57,30 @@ static const char *const KNOB_LABEL[NVIEWS][4] = {
     {"Level", "Hits", "Swing", "Hats"},
     {"Echo", "Echo time", "Reverb", "Size"},
     {"Root", "Tune", "MIDI out", "Lights"},
-    {"Session", "Breath", "Sound", "Level"},
-    {"Swell", "Dip", "Shape", "Air"},
-    {"Tide", "Depth", "Moves", "Clock in"},
+    {"Session", "Breath", "Breaths", "Break"},
+    {"Sound", "Level", "Dip", "Air"},
+    {"Tide", "Depth", "Shape", "Clock in"},
 };
 
-/* the screen's colours: the cover of Ambient 1: Music for Airports (1978), as the web app and the site.
- * The map's paper, its ink; the land's greens for the pad (the chord) and the scale, its rivers for the
- * bells; the bass and the pulse in darker inks. Each layer has a pale tint for the shapes at rest. */
-#define K_BG RGB(246, 238, 181)
-#define K_PANEL RGB(255, 251, 224)
-#define K_LINE RGB(208, 214, 150)
-#define K_DIM RGB(112, 106, 58)
-#define K_TEXT RGB(29, 27, 2)
-#define K_ACC RGB(64, 128, 124)          /* the accent: the page, the knob being turned, a message's word */
-#define K_BELL RGB(84, 153, 149)
-#define K_BELL_T RGB(176, 214, 206)
-#define K_PAD RGB(112, 142, 62)
-#define K_PAD_T RGB(208, 220, 146)
-#define K_PULSE RGB(70, 66, 28)
-#define K_PULSE_T RGB(214, 214, 160)
-#define K_BASS RGB(138, 128, 52)
-#define K_BASS_T RGB(222, 218, 160)
-#define K_FROST RGB(60, 132, 160)
-#define K_FROST_T RGB(170, 210, 216)
+/* the screen's colours: BreatheFM's, after SAMSARA's (Tomorrow's Man): a night indigo, gold for the text and the
+ * breath, a pale sky for the pad and the exhale, a cool aqua for a held breath. Each layer has a dark tint for
+ * the shapes at rest */
+#define K_BG RGB(12, 26, 74)
+#define K_PANEL RGB(22, 42, 104)
+#define K_LINE RGB(50, 74, 138)
+#define K_DIM RGB(132, 150, 196)
+#define K_TEXT RGB(244, 218, 146)
+#define K_ACC RGB(234, 180, 60)          /* the accent: the page, the knob being turned, a message's word */
+#define K_BELL RGB(246, 202, 84)
+#define K_BELL_T RGB(98, 88, 76)
+#define K_PAD RGB(168, 200, 242)
+#define K_PAD_T RGB(44, 70, 128)
+#define K_PULSE RGB(198, 142, 46)
+#define K_PULSE_T RGB(72, 64, 70)
+#define K_BASS RGB(78, 128, 208)
+#define K_BASS_T RGB(30, 54, 116)
+#define K_FROST RGB(116, 204, 222)
+#define K_FROST_T RGB(36, 82, 116)
 
 static struct {
     uint8_t view;
@@ -353,6 +353,11 @@ static void button(int b)
         }
         break;
     case B_REC:
+        if (en_bg_kind == BG_ROUND || en_bg_kind == BG_DROPIN) {   /* breathing: end the round, on the breath */
+            en_end_round();
+            say("END ROUND", "ON THE BREATH");
+            break;
+        }
         say("FREEZE", en_frozen ? "OFF" : "ON");
         en_freeze(!en_frozen);                   /* the engine takes it at its next block */
         break;
@@ -883,15 +888,15 @@ static int help_lines(int b, const char *l[HELP_LINES])
     int n = 0;
 #define L(t) (l[n++] = (t))
     switch (b) {
-    case B_HOME: L("BREATH: SESSION, BREATH,"); L(" SOUND, LEVEL"); L("AGAIN: THE GARDEN"); L("+ SELECT: TEMPO"); break;
-    case B_ENV: L("THE PAD: LEVEL, SWELL,"); L(" BRIGHT, COLOUR"); L("AGAIN: ITS BREATHING"); break;
+    case B_HOME: L("BREATH: SESSION, BREATH,"); L(" BREATHS, BREAK"); L("AGAIN: THE GARDEN"); L("+ SELECT: TEMPO"); break;
+    case B_ENV: L("THE PAD: LEVEL, SWELL,"); L(" BRIGHT, COLOUR"); L("AGAIN: BREATHING"); break;
     case B_ARP: L("THE BELLS"); L("LEVEL, DENSITY, TONE,"); L("OCTAVE"); break;
     case B_LFO: L("THE BASS"); L("LEVEL, OCTAVE, GLIDE, FIFTH"); break;
     case B_SEQ: L("THE PULSE"); L("LEVEL, HITS, SWING, HATS"); break;
     case B_FX: L("THE SPACE"); L("ECHO, ECHO TIME, REVERB,"); L("SIZE"); break;
     case B_GLO: L("SETUP: ROOT, TUNE,"); L(" MIDI OUT, LIGHTS"); L("AGAIN: THE TIDE"); break;
     case B_EDIT: L("THE NEXT CHORD,"); L("ON THE NEXT BAR"); break;
-    case B_REC: L("FREEZE: THE CHORD HOLDS"); L(" AND THE REVERB RINGS ON"); L("AGAIN: THAW"); break;
+    case B_REC: L("IN A ROUND: ENDS IT"); L(" IN, A PAUSE, A LONG OUT"); L("ELSE FREEZE: THE CHORD HOLDS"); break;
     case B_OCTDN: L("THE BELLS AN OCTAVE DOWN"); L("WITH OCT+, 5 S: UPDATE MODE"); break;
     case B_OCTUP: L("THE BELLS AN OCTAVE UP"); L("WITH OCT-, 5 S: UPDATE MODE"); break;
     case B_SAVE: L("SAVES ALL EIGHT PIECES"); L("KEEP HOLDING: THE PIECE"); L(" BACK TO ITS RECIPE"); break;
@@ -916,89 +921,134 @@ static void draw_help(void)
 /* the breath (BreatheFM's pages): the session (or the pattern) on top; the block, big, with its pattern; a
  * circle that grows on the inhale and shrinks on the exhale (full and still in a held breath, a ring when free);
  * the eight bars of the phrase; the time to the session's end (or since its start, Endless) */
-#define K_BREATH RGB(64, 128, 124)
-#define K_BREATH_T RGB(196, 222, 210)
-static void bdisc(int32_t cx, int32_t cy, int32_t r, uint16_t c)  /* a filled circle, row by row */
+/* the breath (BreatheFM's pages). Left: the session (or the pattern), the block big, the pattern and breaths a
+ * minute, the breaths left in the round, the eight bars of the phrase, the time. Right: the Seed of Life, folded
+ * into one circle at the bottom of the exhale and opening into its seven as the breath comes in: gold in, sky out,
+ * aqua held; when free, the Flower's outline at rest */
+static void ring(float cx, float cy, float r, float w, uint16_t c)   /* an anti-aliased circle's line */
 {
-    int32_t dy;
-    for (dy = -r; dy <= r; dy++) {
-        int32_t w = (int32_t)(fm_sqrtf((float)(r * r - dy * dy)) + 0.5f);
-        cv_rect(cx - w, cy + dy, 2 * w + 1, 1, c);
-    }
+    int32_t x0 = (int32_t)fm_floorf(cx - r - w - 1.0f), x1 = (int32_t)(cx + r + w + 1.0f);
+    int32_t y0 = (int32_t)fm_floorf(cy - r - w - 1.0f), y1 = (int32_t)(cy + r + w + 1.0f), x, y;
+    for (y = y0; y <= y1; y++)
+        for (x = x0; x <= x1; x++) {
+            float dx = (float)x + 0.5f - cx, dy = (float)y + 0.5f - cy, d = fm_sqrtf(dx * dx + dy * dy);
+            float cov = fm_clampf(w * 0.5f + 0.5f - fm_fabsf(d - r), 0.0f, 1.0f);
+            if (cov > 0.0f)
+                px_blend(x, y, c, (uint32_t)(cov * 16.0f + 0.5f));
+        }
 }
+#define GX 188.0f
+#define GY 56.0f
+static void draw_seed(float lv, int dir)
+{
+    int i;
+    float r, d;
+    uint16_t c = dir == BG_HELD ? K_FROST : dir == BG_OUT ? K_PAD : K_ACC;
+    ring(GX, GY, 45.0f, 1.0f, K_LINE);                      /* the bounding circle */
+    if (lv < 0.0f) {                                        /* free: the Flower at rest */
+        for (i = 0; i < 6; i++)
+            ring(GX + 15.0f * fm_cosf((float)i * (FM_PI / 3.0f)), GY + 15.0f * fm_sinf((float)i * (FM_PI / 3.0f)),
+                 15.0f, 1.0f, K_PAD_T);
+        ring(GX, GY, 15.0f, 1.0f, K_PAD_T);
+        ring(GX, GY, 30.0f, 1.0f, K_PAD_T);
+        return;
+    }
+    lv = fm_clampf(lv, 0.0f, 1.0f);
+    r = 9.0f + 13.0f * lv;                                  /* the circles grow, and part from the middle */
+    d = r * lv;
+    disc(GX, GY, r * 0.32f * lv + 2.0f, c);                 /* the seed at the centre */
+    for (i = 0; i < 6; i++) {
+        float a = (float)i * (FM_PI / 3.0f) - FM_PI * 0.5f;
+        ring(GX + d * fm_cosf(a), GY + d * fm_sinf(a), r, 1.3f, c);
+    }
+    ring(GX, GY, r, 1.3f, c);
+    if (lv > 0.85f)                                         /* the top: its outer circle */
+        ring(GX, GY, 2.0f * r, 1.0f, mix(K_LINE, c, (int)((lv - 0.85f) * 106.0f)));
+}
+
 static void draw_breath(void)
 {
     static const char *const KIND[] = {"ARRIVAL", "DROP-IN", "ROUND", "RELEASE", "HOLD", "RECOVERY", "SPACE",
-                                       "INTEGRATE", "END"};
+                                       "INTEGRATE", "END", "CLOSING", "BREAK"};
     static const char *const DIR[] = {"", "IN", "OUT", "HOLD"};
     char t[32], v[12];
-    int sess = proj.par[P_SESSION], kind = en_bg_kind < 9 ? en_bg_kind : 8, dir = en_bg_dir & 3, i, bar8;
-    float lv = en_bg_level, tempo = (float)(proj.par[P_TEMPO] > 0 ? proj.par[P_TEMPO] : 60);
-    int32_t r, cxb = 190, cyb = 60, x;
+    int sess = proj.par[P_SESSION], kind = en_bg_kind < BG_NKIND ? en_bg_kind : BG_DONE, dir = en_bg_dir & 3, i, bar8;
+    float tempo = (float)(proj.par[P_TEMPO] > 0 ? proj.par[P_TEMPO] : 60);
+    int32_t x;
     /* the session's name, or the pattern on its own */
     if (sess > 0) {
         caps(t, bg_session_name(sess), sizeof t);
-    } else {
+    } else if (proj.par[P_BPAT]) {
         en_param_text(P_BPAT, proj.par[P_BPAT], v);
-        t[0] = 0;
-        caps(t, proj.par[P_BPAT] ? "Pattern " : "No session", sizeof t);
+        caps(t, "Pattern ", sizeof t);
         for (i = 0; t[i]; i++)
             ;
-        for (x = 0; v[x] && i < 30 && proj.par[P_BPAT]; x++)
+        for (x = 0; v[x] && i < 20; x++)
             t[i++] = v[x];
+        if (proj.par[P_BROUND]) {                           /* rounds of so many */
+            en_param_text(P_BROUND, proj.par[P_BROUND], v);
+            t[i++] = ',';
+            t[i++] = ' ';
+            for (x = 0; v[x] && i < 26; x++)
+                t[i++] = v[x];
+            for (x = 0; " A ROUND"[x] && i < 31; x++)
+                t[i++] = " A ROUND"[x];
+        }
         t[i] = 0;
-    }
-    cv_text(12, 6, &FONT_XS, t, K_DIM);
-    /* the block, big; under it the round and the pattern */
-    if (sess > 0 || proj.par[P_BPAT]) {
-        const char *k = sess > 0 ? KIND[kind] : proj.par[P_BPAT] ? "BREATHE" : "FREE";
-        const felucca_font_t *f = text_w(&FONT_L, k) <= 134 ? &FONT_L : &FONT_M;   /* the left column */
-        x = cv_text(12, f == &FONT_L ? 26 : 32, f, k, K_TEXT);
-        if (kind == BG_ROUND && en_bg_round && sess > 0) {
-            itoa_u(en_bg_round, v);
-            cv_text(x + 6, 34, &FONT_M, v, K_TEXT);
-        }
-        t[0] = 0;
-        if (kind == BG_ROUND || kind == BG_DROPIN) {
-            en_param_text(P_BPAT, en_bg_pat, v);
-            caps(t, v, sizeof t);
-            x = cv_text(12, 64, &FONT_M, t, K_BREATH);
-            {
-                float bpm = bg_bpm_breaths(en_bg_pat, tempo);
-                int tenths = (int)(bpm * 10.0f + 0.5f);
-                itoa_u((uint32_t)(tenths / 10), v);
-                for (i = 0; v[i]; i++)
-                    ;
-                if (tenths % 10) {
-                    v[i++] = '.';
-                    v[i++] = (char)('0' + tenths % 10);
-                }
-                v[i] = 0;
-                cv_text(x + 8, 72, &FONT_XS, v, K_DIM);
-                cv_text(x + 10 + text_w(&FONT_XS, v), 72, &FONT_XS, "/MIN", K_DIM);
-            }
-        }
     } else {
-        cv_text(12, 26, &FONT_L, "FREE", K_DIM);
-        cv_text(12, 64, &FONT_XS, "SESSION: KNOB 1", K_DIM);
-        cv_text(12, 80, &FONT_XS, "BREATH: KNOB 2", K_DIM);
+        caps(t, "No session", sizeof t);
     }
-    /* the circle: the breath's level */
-    bdisc(cxb, cyb, 42, K_BREATH_T);
-    bdisc(cxb, cyb, 40, K_BG);
-    if (lv >= 0.0f) {
-        r = 10 + (int32_t)(29.0f * (lv > 1.0f ? 1.0f : lv) + 0.5f);
-        bdisc(cxb, cyb, r, dir == BG_HELD ? K_FROST : K_BREATH);
-        if (DIR[dir][0])
-            text_c(cxb, cyb - 8, &FONT_B, DIR[dir], r >= 18 ? K_BG : K_TEXT);
+    cv_text(10, 4, &FONT_XS, t, K_DIM);
+    draw_seed(sess > 0 || proj.par[P_BPAT] ? en_bg_level : -1.0f, dir);
+    if (!(sess > 0 || proj.par[P_BPAT])) {
+        cv_text(10, 22, &FONT_L, "FREE", K_DIM);
+        cv_text(10, 62, &FONT_XS, "SESSION: KNOB 1", K_DIM);
+        cv_text(10, 78, &FONT_XS, "BREATH: KNOB 2", K_DIM);
+        return;
+    }
+    {   /* the block, big (a round with its number) */
+        const char *k = sess > 0 || kind == BG_CLOSE || kind == BG_BREAK ? KIND[kind] : "ROUND";
+        const felucca_font_t *f = text_w(&FONT_L, k) <= 124 ? &FONT_L : &FONT_M;
+        x = cv_text(10, f == &FONT_L ? 22 : 28, f, k, K_TEXT);
+        if ((kind == BG_ROUND || kind == BG_BREAK) && en_bg_round && (sess > 0 || proj.par[P_BROUND] || kind == BG_BREAK)) {
+            itoa_u(en_bg_round, v);
+            cv_text(x + 6, 30, &FONT_M, v, K_ACC);
+        }
+    }
+    if (kind == BG_ROUND || kind == BG_DROPIN) {             /* the pattern, breaths a minute */
+        int tenths = (int)(bg_bpm_breaths(en_bg_pat, tempo) * 10.0f + 0.5f);
+        en_param_text(P_BPAT, en_bg_pat, v);
+        caps(t, v, sizeof t);
+        x = cv_text(10, 56, &FONT_M, t, K_ACC);
+        itoa_u((uint32_t)(tenths / 10), v);
+        for (i = 0; v[i]; i++)
+            ;
+        if (tenths % 10) {
+            v[i++] = '.';
+            v[i++] = (char)('0' + tenths % 10);
+        }
+        v[i] = 0;
+        x = cv_text(x + 8, 64, &FONT_XS, v, K_DIM);
+        cv_text(x + 2, 64, &FONT_XS, "/MIN", K_DIM);
+        if (en_bg_ending) {                                  /* REC: the round ends at the bottom of this breath */
+            cv_text(10, 84, &FONT_XS, "ENDING ON THIS BREATH", K_ACC);
+        } else if (en_bg_breaths > 0) {                      /* the breaths left */
+            itoa_u((uint32_t)en_bg_breaths, v);
+            x = cv_text(10, 82, &FONT_B, v, K_TEXT);
+            cv_text(x + 5, 84, &FONT_XS, en_bg_breaths == 1 ? "BREATH LEFT" : "BREATHS LEFT", K_DIM);
+        }
+    } else if (kind == BG_BREAK) {
+        cv_text(10, 58, &FONT_S, "Breathe freely", K_DIM);
+    } else if (kind == BG_CLOSE) {
+        cv_text(10, 58, &FONT_S, "In, pause, long out", K_DIM);
     }
     /* the phrase: eight bars, the one we're in lit */
     bar8 = (int)en_bg_bar % 8;
     for (i = 0; i < 8; i++)
-        cv_round(12 + i * 13, 102, 9, 9, 3, i < bar8 ? K_BREATH_T : i == bar8 ? K_BREATH : K_LINE);
-    /* the time: left in the session, or since its start */
-    if (sess > 0 && kind != 8) {
-        float secs = en_bg_left >= 0.0f ? en_bg_left * 4.0f * 60.0f / tempo : en_bg_bar * 4.0f * 60.0f / tempo;
+        disc(14.0f + (float)i * 13.0f, 108.0f, 3.5f, i < bar8 ? K_PAD_T : i == bar8 ? K_ACC : K_LINE);
+    /* the time: left in the session, to the next round in a break, or since the start */
+    if ((sess > 0 && kind != BG_DONE) || (sess <= 0 && en_bg_left >= 0.0f)) {
+        float secs = (en_bg_left >= 0.0f ? en_bg_left : en_bg_bar) * 4.0f * 60.0f / tempo;
         int sec = (int)(secs + 0.5f);
         itoa_u((uint32_t)(sec / 60), t);
         for (i = 0; t[i]; i++)
@@ -1007,15 +1057,17 @@ static void draw_breath(void)
         t[i++] = (char)('0' + sec % 60 / 10);
         t[i++] = (char)('0' + sec % 10);
         t[i] = 0;
-        x = cv_text(12, 118, &FONT_B, t, K_TEXT);
-        cv_text(x + 6, 120, &FONT_XS, en_bg_left >= 0.0f ? "LEFT" : "IN", K_DIM);
+        x = cv_text(10, 120, &FONT_B, t, K_TEXT);
+        cv_text(x + 6, 122, &FONT_XS, sess > 0 ? (en_bg_left >= 0.0f ? "LEFT" : "IN") : "TO THE NEXT ROUND", K_DIM);
     } else if (sess > 0) {
-        cv_text(12, 118, &FONT_B, "COMPLETE", K_TEXT);
+        cv_text(10, 120, &FONT_B, "COMPLETE", K_TEXT);
     }
-    if (proj.par[P_BSOUND]) {                    /* what carries the breath */
+    if (DIR[dir][0] && en_bg_level >= 0.0f)                  /* the breath, under the seed */
+        text_c((int32_t)GX, 104, &FONT_B, DIR[dir], dir == BG_HELD ? K_FROST : dir == BG_OUT ? K_PAD : K_ACC);
+    if (proj.par[P_BSOUND]) {
         en_param_text(P_BSOUND, proj.par[P_BSOUND], v);
         caps(t, v, sizeof t);
-        text_c(cxb, 112, &FONT_XS, t, K_DIM);
+        text_c((int32_t)GX, 124, &FONT_XS, t, K_DIM);
     }
 }
 
@@ -1029,9 +1081,10 @@ static void draw_main(void)
         h = hash(hash(hash(0x42524541u, (uint32_t)(en_bg_level * 48.0f + 2.0f) | (uint32_t)en_bg_dir << 8 |
                                             (uint32_t)en_bg_kind << 12 | (uint32_t)en_bg_pat << 16 |
                                             (uint32_t)en_bg_round << 20),
-                      (uint32_t)en_bg_bar | (uint32_t)(en_bg_left * 0.25f) << 16),
+                      (uint32_t)en_bg_bar | (((uint32_t)(en_bg_left * 0.25f) << 16) ^ ((uint32_t)en_bg_breaths << 8) ^
+                                                     ((uint32_t)en_bg_ending << 30))),
                  (uint32_t)proj.par[P_SESSION] | (uint32_t)proj.par[P_BPAT] << 8 | (uint32_t)proj.par[P_BSOUND] << 12 |
-                     (uint32_t)proj.par[P_TEMPO] << 16);
+                     (((uint32_t)proj.par[P_TEMPO] << 16) ^ ((uint32_t)proj.par[P_BROUND] << 24)));
         if (h == ui.sig[1])
             return;
         ui.sig[1] = h;

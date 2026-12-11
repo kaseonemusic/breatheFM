@@ -33,6 +33,16 @@ int main(void)
     bg_locate(8, at_bar(553), &w); CHECK(NEAR(w.round_len, 72.0f * 16.0f) && NEAR(w.round_pos, 40.0f * 16.0f), "round 4 as one: %f %f", w.round_len, w.round_pos);
     bg_locate(8, at_bar(513), &w); CHECK(NEAR(w.round_pos, 0.0f), "round 4 starts");
     bg_locate(8, at_bar(170), &w); CHECK(w.round_len == 0.0f, "no round in a hold");
+    /* breaths left: The Inner Journey's round 4 is 2/2 x 40 bars (40 breaths) then 1/1 x 32 bars (64) */
+    bg_locate(8, at_bar(513), &w); CHECK(w.breaths_left == 104, "round 4 at its start: %d", (int)w.breaths_left);
+    bg_locate(8, at_bar(553), &w); CHECK(w.breaths_left == 64, "round 4 at 1/1: %d", (int)w.breaths_left);
+    bg_locate(8, at_bar(584.5f), &w); CHECK(w.breaths_left == 1, "round 4 last breath: %d", (int)w.breaths_left);
+    CHECK(NEAR(bg_next_start(8, at_bar(520), BG_RELEASE), at_bar(585)), "the next release after round 4's start");
+    /* the close: in 4 beats, held 5, out 7 */
+    w.kind = BG_CLOSE;
+    w.in_step = 16.0f; CHECK(NEAR(bg_level(&w, BG_SHAPE_V), 1.0f), "close: top at beat 4");
+    w.in_step = 32.0f; CHECK(NEAR(bg_level(&w, BG_SHAPE_V), 1.0f), "close: held at beat 8");
+    w.in_step = 64.0f; CHECK(bg_level(&w, BG_SHAPE_V) < 0.01f, "close: out at beat 16");
     /* every template's total, step by step */
     for (s = 1; s <= 14; s++) {
         bg_locate(s, at_bar((float)bg_session_bars(s)), &w);

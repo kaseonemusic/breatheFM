@@ -69,11 +69,11 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
     }
     if (!strcmp(cmd, "breathlog")) {             /* breathlog: where the Breath Grid is, one line */
         printf("bar %.2f kind %s pat %s round %d level %.3f left %.1f\n", (double)en_bg_bar,
-               en_bg_kind < 9 ? (const char *[]){"Arrival", "Drop-in", "Round", "Release", "Hold", "Recovery", "Space",
-                                                 "Integration", "End"}[en_bg_kind] : "?",
+               en_bg_kind < 11 ? (const char *[]){"Arrival", "Drop-in", "Round", "Release", "Hold", "Recovery", "Space",
+                                                 "Integration", "End", "Close", "Break"}[en_bg_kind] : "?",
                (const char *[]){"Free", "4/8", "2/4", "4/4", "2/2", "1/1", ".5/.5"}[en_bg_pat % 7], en_bg_round,
                (double)en_bg_level, (double)en_bg_left);
-        printf("tide %.3f\n", (double)en_bg_tide);
+        printf("tide %.3f breaths %d ending %d\n", (double)en_bg_tide, en_bg_breaths, en_bg_ending);
         return 1;
     }
     if (!strcmp(cmd, "battery")) {               /* battery N: plat_battery as N (-1..4), "battery off" its own */

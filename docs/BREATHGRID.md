@@ -28,6 +28,8 @@ New parameters (after AMB-1's, so its pieces are unchanged; the player's, not th
 | 29 | Breath | Free, 4/8, 2/4, 4/4, 2/2, 1/1, .5/.5 | the pattern when no session runs |
 | 30 | Swell | 0..100 | how high the inhale takes the pad |
 | 31 | Dip | 0..100 | how much the pad breathes: how far the exhale lets it fall (0: the pad sits still; 100: to silence). The same whatever the Sound |
+| 40 | Breaths | Always, 10..80 | no session: the breaths in a round |
+| 41 | Break | 8..48 bars | no session: the break after a round (then to the next 8-bar line) |
 | 32 | Shape | Breath, V, U | Breath (default): matched to Casey's own 4/4 breath, an onset at the start of the inhale, a rise to the top, then straight down through the exhale. V: straight lines. U: rounded over the top (soft, hard to follow) |
 | 33 | Sound | Pad, Ocean, Voice | what carries the breath. Pad: the pad alone. Ocean: a wave in on the inhale, its wash out on the exhale, quiet through holds. Voice: a breath after Casey's (a nasal hiss in, a "haa" out), silent through holds. The pad breathes as much as Dip says, apart from this |
 | 34 | Breath lvl | 0..100 | the Ocean or Voice level (a gentle curve: 60, the default, sits about 12 dB under the music; 100 about 3 dB under) |
@@ -80,6 +82,27 @@ then stays at 40) and 16 bars of space, until stopped.
 - The help cards and the screen reader know the new pages.
 - `tests/scenarios/breath_pages.amb`: screenshots of each.
 - GitHub: `.github/workflows/pages.yml` (the browser version on GitHub Pages) and `firmware.yml` (the package).
+
+## Milestone 3: rounds without a session, the end of a round, the look (done)
+
+- **No session, rounds that come and go.** With a pattern on the Breath page, Breaths sets a round's length
+  (Always, or 10 to 80 breaths) and Break the free breathing after it (8 to 48 bars, then on to the next 8-bar
+  line). A round ends with the close: in 4 beats, a 5-beat pause, out over 7 (at 60: 4 s, 5 s, 7 s).
+- **REC ends the round** at the bottom of the breath: without a session, the close and the break; in a session,
+  the round's own release, hold and recovery (the session then runs on from there, shorter). Outside a round REC
+  is still Freeze.
+- **Breaks lean darker:** the pad's filter closes, the bells soften, the pulse rests (and the same in a session's
+  space).
+- **Breaths left** in the round on the screen, in sessions too.
+- **The pad as the breath (Sound: Pad):** a resonant band-pass rides the breath from about 450 Hz to 2.2 kHz,
+  with a breath of air through it. Level sets how much of it there is and how sharply it rings, not the pad's
+  loudness.
+- **Ocean and Voice quieter:** Level 70 (the new default) is where 37 was.
+- **The look:** SAMSARA's night indigo and gold; the breath as the Seed of Life, one circle at the bottom of the
+  exhale opening into seven at the top of the inhale (gold in, sky out, aqua held), the Flower of Life at rest when
+  free.
+- Pages now: Breath (Session, Breath, Breaths, Break), Breathing (Sound, Level, Dip, Air), Tide (Tide, Depth, Shape,
+  Clock in). Swell and Tide on (Moves) keep their defaults (85, Breath) off the panel.
 
 ## Trying it in the simulator
 

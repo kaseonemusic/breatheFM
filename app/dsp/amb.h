@@ -61,6 +61,7 @@ enum {
     P_BLFO, P_BLDEPTH, P_BLTGT,                       /* the breath's tide: its length (a round, or bars), depth, what it moves */
     P_AIR,                                            /* the pad's air: overtones and brightness that bloom on the inhale */
     P_CLKDIV,                                         /* MIDI clock in: as it comes, or halved (a 120 clock for a 60 breath) */
+    P_BROUND, P_BBREAK,                               /* no session: breaths a round (Always, 10..80), the break between (bars) */
     P_NPARAMS
 };
 typedef struct {
@@ -80,6 +81,8 @@ void en_freeze(int on);
 void en_seed(uint32_t s);                      /* stir some entropy into the generators */
 void en_panic(void);                           /* everything quiet, now */
 void en_regrow(void);                          /* a new piece: fresh loops, the home chord */
+void en_end_round(void);                       /* end the breathing round at the bottom of this breath: a session
+                                                * goes to its release; otherwise in, a pause, a long out, the break */
 /* MIDI clock in (as FoMni): ticks drive the 1/16 grid (6 a step) while they keep coming */
 enum { EN_CLK_TICK, EN_CLK_START, EN_CLK_CONTINUE, EN_CLK_STOP };
 void en_clock(int msg);
@@ -114,6 +117,8 @@ extern volatile float en_pad_amp[EN_NPAD];     /* and how loud */
 extern volatile uint8_t en_bg_kind, en_bg_pat, en_bg_round;
 extern volatile float en_bg_bar, en_bg_left, en_bg_level, en_bg_tide;
 extern volatile uint8_t en_bg_dir;              /* breathgrid.h BG_IN, BG_OUT, BG_HELD, BG_FREE */
+extern volatile int16_t en_bg_breaths;         /* breaths left in the round, this one counted; -1 unknown */
+extern volatile uint8_t en_bg_ending;          /* the round is asked to end (at the bottom of this breath) */
 
 /* the pure parts, for the tests and the screen */
 uint32_t en_euclid(int k, int n, int rot);     /* Bjorklund's pattern, as a bitmask (bit 0 = step 0) */

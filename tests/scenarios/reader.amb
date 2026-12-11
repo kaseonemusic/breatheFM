@@ -3,7 +3,7 @@
 wait 200
 listen
 wait 100
-said Breath page: Session Off, Breath Free, Sound Pad, Level 60. Piece Garden, D Dorian, tempo 72, growing
+said Breath page: Session Off, Breath Free, Breaths Always, Break 16 bars. Piece Garden, D Dorian, tempo 72, growing
 # (the garden follows, queued: the chord, how far to the next, the scale from the root up)
 listen
 where
@@ -98,7 +98,7 @@ tap SAVE
 said SAVED
 press REC
 wait 1000
-said REC button. FREEZE: THE CHORD HOLDS AND THE REVERB RINGS ON. AGAIN: THAW
+said REC button. IN A ROUND: ENDS IT IN, A PAUSE, A LONG OUT. ELSE FREEZE: THE CHORD HOLDS
 release REC
 wait 100
 # the chord moving by itself: queued (said after what is being said)
