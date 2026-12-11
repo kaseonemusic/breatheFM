@@ -153,6 +153,18 @@ Endless: see Milestone 4b below.
   the sounds are chosen and kept, and the journey played live; Rounds on the Journey page applies to the
   templates and Free.
 
+## Milestone 6: Pace, Pump, Every, the knob settling (done)
+
+- **Pace** (Garden, knob 1; HOME + SELECT): a list, not a dial: 45, 48, 50, 55, 60, 62, 64, 72 (the breath tempo,
+  an ambient pulse) and 90, 96, 100, 110, 120, 124, 128, 144 (the track's tempo: the breath at half, the pulse a
+  dance groove: the kick on every beat, the open hat between). So 60 and 120 breathe the same. Set before
+  playing: while playing it says "Stop to change the pace". The tempo itself is no longer on the panel.
+- **Pump** (Tide, knob 3): the pad and the breath sound ducked on each beat and back over 60% of it, a sidechain
+  (a beat: a quarter of the track; every second at 60, twice a second at 120).
+- **Every** (Journey, knob 2, with Endless): Endless morphs to the next piece every 1, 2, 3, 4, 6 or 8 rounds.
+- **Session and Pattern settle:** the engine hears them a second after the knob stops, so turning through them
+  starts nothing on the way; a pattern then starts on the next bar.
+
 ## Trying it in the simulator
 
 ```

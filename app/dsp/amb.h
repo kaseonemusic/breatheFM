@@ -67,6 +67,8 @@ enum {
                                                        * long a change of piece takes (instant, or bars) */
     P_BINLVL, P_BINCAR, P_BINSTATE, P_BINMOVE,        /* binaural: level (0 off), carrier (Hz), state (the beat), movement */
     P_BINST,                                          /* the bells' instrument: Bell, Piano, Kalimba, Marimba, Glass */
+    P_PACE, P_PUMP, P_EVERY,                          /* Pace (a list: the breath tempo, and 90..144 its dance double); Pump
+                                                       * (the breath ducked on each beat); Endless: morph every so many rounds */
     P_NPARAMS
 };
 typedef struct {
@@ -122,7 +124,11 @@ extern volatile float en_pad_amp[EN_NPAD];     /* and how loud */
 #define EN_NPIECE_PARAMS P_SESSION              /* the pieces' recipes stop here; the Breath Grid's are the player's */
 #define EN_PLAYER_PAR(p) ((p) == P_TUNE || (p) == P_MIDI || (p) == P_TEMPO || (p) >= EN_NPIECE_PARAMS)
                                                /* the player's, kept when the piece changes: BreatheFM's breath and its tempo */
-extern volatile float en_bin_beat;             /* the binaural beat now (Hz): it glides, and to 4 in a hold */
+extern volatile float en_bin_beat;
+#define EN_NPACE 16
+int en_pace_bpm(int i);                        /* the pace as shown: 45 .. 72, then 90 .. 144 */
+int en_pace_breath(int i);                     /* its breath tempo: the same up to 72, half from 90 (a dance groove) */
+extern const uint8_t EN_EVERY[6];              /* Endless: morph every 1, 2, 3, 4, 6, 8 rounds */             /* the binaural beat now (Hz): it glides, and to 4 in a hold */
 extern volatile uint8_t en_bg_kind, en_bg_pat, en_bg_round;
 extern volatile float en_bg_bar, en_bg_left, en_bg_level, en_bg_tide;
 extern volatile uint8_t en_bg_dir;              /* breathgrid.h BG_IN, BG_OUT, BG_HELD, BG_FREE */

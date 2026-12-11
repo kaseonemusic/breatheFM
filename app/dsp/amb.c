@@ -41,6 +41,7 @@ static const en_param_t PARAMS[P_NPARAMS] = {
     {"Mood", -50, 50, 0},    {"Rounds", 0, 2, 0},     {"Morph", 0, 4, 2},
     {"Binaural", 0, 100, 0}, {"Carrier", 0, 10, 8},   {"State", 0, 6, 2},     {"Movement", 0, 100, 40},
     {"Instrument", 0, 4, 0},
+    {"Pace", 0, EN_NPACE - 1, 4}, {"Pump", 0, 100, 0}, {"Every", 0, 5, 0},
 };
 static const char *const BSOUND_NAME[3] = {"Pad", "Ocean", "Voice"};
 static const char *const TIDE_NAME[5] = {"Round", "8 bars", "16 bars", "32 bars", "64 bars"};
@@ -48,6 +49,14 @@ static const uint8_t ROUND_BREATHS[10] = {0, 10, 15, 20, 25, 30, 40, 50, 60, 80}
 static const uint8_t BREAK_BARS[5] = {8, 16, 24, 32, 48};
 static const char *const BREAK_NAME[5] = {"8 bars", "16 bars", "24 bars", "32 bars", "48 bars"};
 static const char *const RCHANGE_NAME[3] = {"Same", "Chords", "Piece"};
+/* Pace: up to 72 the breath tempo itself, an ambient pulse; from 90 the track's tempo, the breath at half, the pulse
+ * a dance groove (the kick on every beat, the open hat between) */
+static const uint8_t PACE_BPM[EN_NPACE] = {45, 48, 50, 55, 60, 62, 64, 72, 90, 96, 100, 110, 120, 124, 128, 144};
+int en_pace_bpm(int i) { return PACE_BPM[(unsigned)i < EN_NPACE ? i : 4]; }
+int en_pace_breath(int i) { return (unsigned)i < EN_NPACE && i >= 8 ? PACE_BPM[i] / 2 : en_pace_bpm(i); }
+const uint8_t EN_EVERY[6] = {1, 2, 3, 4, 6, 8};
+static int dance;                               /* the pace is a dance one */
+static float pump_a = 1.0f, pump_b = 1.0f;      /* Pump: the duck at the last chunk's start, this one's */
 static const char *const PAD_NAME[6] = {"Rhodes", "Voices", "Choir", "Strings", "Glass", "Warm"};
 static const char *const INST_NAME[5] = {"Bell", "Piano", "Kalimba", "Marimba", "Glass"};
 static const char *const MORPH_NAME[5] = {"Instant", "8 bars", "16 bars", "32 bars", "64 bars"};
@@ -150,6 +159,21 @@ void en_param_text(int i, int v, char *b)
         s = TIDE_NAME[(unsigned)v < 5u ? v : 0];
     else if (i == P_BLTGT)
         s = v ? "All" : "Breath";
+    if (i == P_PACE) {                           /* the pace: its tempo */
+        itoa_s(en_pace_bpm(v), b);
+        return;
+    }
+    if (i == P_EVERY) {                          /* every so many rounds */
+        b = itoa_s(EN_EVERY[(unsigned)v < 6u ? v : 0], b);
+        *b++ = ' ';
+        *b++ = v ? 'r' : 'r';
+        *b++ = 'n';
+        *b++ = 'd';
+        if (v)
+            *b++ = 's';
+        *b = 0;
+        return;
+    }
     if (i == P_BINCAR) {                         /* the carrier, Hz */
         float f = BIN_CARRIER[(unsigned)v < 11u ? v : 0];
         b = itoa_s((int)f, b);
@@ -1022,7 +1046,16 @@ static void tick(void)
         if (frand() < evolve * 0.25f)
             drums_evolve();
     }
-    for (d = 0; d < EN_NDRUM; d++) {
+    if (dance) {                                /* the dance groove: the kick on each beat (every other sixteenth at
+                                                 * the breath tempo), the open hat on the off-beat */
+        if (!pulse_rest && bg_rhythm) {
+            if (!(sixteenth & 1u))
+                drum_hit(0, (0.9f + 0.1f * frand()) * pa, 0);
+            else
+                drum_hit(2, (0.55f + 0.15f * frand()) * pa, 1);
+        }
+    }
+    for (d = 0; d < EN_NDRUM && !dance; d++) {
         if (drum_pat[d] >> drum_pos[d] & 1u && !pulse_rest && bg_rhythm)
             drum_hit(d, ((drum_pos[d] == 0 ? 0.95f : 0.6f) + 0.25f * frand()) * pa, (int)(sixteenth & 1u));
         en_drum_pos[d] = drum_pos[d];
@@ -1366,6 +1399,12 @@ static void apply(int p, int v)
         tempo_set();
         echo_time();
         break;
+    case P_PACE:                                 /* the breath tempo from the pace, and the groove */
+        par[P_TEMPO] = (int16_t)en_pace_breath(v);
+        dance = v >= 8;
+        tempo_set();
+        echo_time();
+        break;
     case P_ROOT:
         if (nsteps) {
             pad_retarget();
@@ -1655,6 +1694,11 @@ static void pad_bus(uint32_t n)
             br = v1 * rk;
             l += bl * ramt * 2.6f;
             r += br * ramt * 2.6f;
+        }
+        {
+            const float pg = pump_a + (pump_b - pump_a) * (float)j / (float)n;   /* Pump: the pad ducks on the beat */
+            l *= pg;
+            r *= pg;
         }
         mixl[j] += l * 0.8f;
         mixr[j] += r * 0.8f;
@@ -2107,8 +2151,11 @@ static void render_breath(uint32_t n)
             l *= 0.55f;
             r = l;
         }
-        mixl[j] += l;
-        mixr[j] += r;
+        {
+            const float pg = pump_a + (pump_b - pump_a) * (float)j / (float)n;   /* Pump: the breath ducks too */
+            mixl[j] += l * pg;
+            mixr[j] += r * pg;
+        }
     }
     for (j = 0; j < 12; j++)
         bn_s[j] = fm_flush(bn_s[j]);
@@ -2254,6 +2301,12 @@ static void breath_step(void)
     bg_rhythm = (par[P_SESSION] <= 0 && bg_pat == BG_PFREE) || bgw.kind == BG_ROUND;   /* (Endless: rounds only) */
     dark += ((bgw.kind == BG_BREAK || bgw.kind == BG_SPACE ? 1.0f : 0.0f) - dark) * 0.0015f;   /* ~4 s */
     en_bg_ending = (uint8_t)gr_end;
+    {                                           /* Pump: ducked on each beat, back over 60% of it (a sidechain) */
+        const float amt = (float)par[P_PUMP] * 0.01f, bl = dance ? 2.0f : 4.0f;
+        float ph = pos / bl - (float)(int)(pos / bl), x = 1.0f - fm_minf(ph * (1.0f / 0.6f), 1.0f);
+        pump_a = pump_b;
+        pump_b = en_playing ? 1.0f - 0.85f * amt * x * x : 1.0f;
+    }
     if (bg_lv >= 0.0f) {
         int32_t c = (int32_t)bgw.step * 4096 + bgw.breath;
         if (c != bg_count) {                    /* a new breath: the voices take the chord's notes */

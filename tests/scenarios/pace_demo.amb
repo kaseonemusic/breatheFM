@@ -1,0 +1,22 @@
+# Pace: 60 (the breath and the pulse at 60, ambient), then stop, 120 (the breath still at 60, 7.5 a minute in 4/4;
+# the pulse a dance groove: the kick on every beat, the open hat between), Pump 50 ducking the pad on each beat
+# params: 50 Pace (4: 60, 12: 120) 51 Pump 29 Pattern
+wait 300
+par 19 9
+par 20 1
+par 16 16
+par 3 60
+par 29 3
+par 50 4
+tap PLAY
+wav pace_demo.wav
+wait 40000
+tap PLAY
+wait 3000
+par 50 12
+par 51 50
+tap PLAY
+wait 48000
+wavstop
+expect par18 60
+expect peak_db_max -0.5

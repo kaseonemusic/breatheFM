@@ -40,7 +40,7 @@ static int view_pos(int v)                     /* where a page is in VIEW_ORDER 
 /* the four knobs of each page: a parameter, or one of these; and what the knob is called there */
 enum { K_LEDS = 100, K_CPU, K_NONE, K_HATS };   /* K_HATS: Hats the other way up (up: longer, fuller) */
 static const uint8_t VIEW_KNOB[NVIEWS][4] = {
-    {P_TEMPO, P_EVOLVE, P_MOTION, P_DRIFT},
+    {P_PACE, P_EVOLVE, P_MOTION, P_DRIFT},
     {P_PAD, P_SWELL, P_BRIGHT, P_PADTONE},
     {P_BELLS, P_DENSITY, P_BTONE, P_BINST},
     {P_BASS, P_BASSOCT, P_GLIDE, P_FIFTH},
@@ -49,12 +49,12 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {P_ROOT, P_TUNE, P_MIDI, K_LEDS},
     {P_SESSION, P_BPAT, P_BROUND, P_BBREAK},
     {P_BSOUND, P_BSLEVEL, P_BDIP, P_AIR},
-    {P_BLFO, P_BLDEPTH, P_BSWELL, P_CLKDIV},
+    {P_BLFO, P_BLDEPTH, P_PUMP, P_CLKDIV},
     {P_MOOD, P_RCHANGE, P_MORPH, P_BSHAPE},
     {P_BINLVL, P_BINCAR, P_BINSTATE, P_BINMOVE},
 };
 static const char *const KNOB_LABEL[NVIEWS][4] = {
-    {"Tempo", "Evolve", "Motion", "Drift"},
+    {"Pace", "Evolve", "Motion", "Drift"},
     {"Level", "Swell", "Bright", "Colour"},
     {"Level", "Density", "Tone", "Sound"},
     {"Level", "Octave", "Glide", "Fifth"},
@@ -63,7 +63,7 @@ static const char *const KNOB_LABEL[NVIEWS][4] = {
     {"Root", "Tune", "MIDI out", "Lights"},
     {"Session", "Pattern", "Round", "Break"},
     {"Sound", "Level", "Dip", "Air"},
-    {"Tide", "Depth", "Swell", "Clock in"},
+    {"Tide", "Depth", "Pump", "Clock in"},
     {"Mood", "Rounds", "Morph", "Shape"},
     {"Level", "Carrier", "State", "Movement"},
 };
@@ -72,10 +72,14 @@ static const uint8_t SESSION_KNOB[4] = {P_SESSION, P_MOOD, P_BINLVL, P_BINSTATE}
 static const char *const SESSION_LABEL[4] = {"Session", "Mood", "Binaural", "State"};
 static int vknob(int v, int i)
 {
+    if (v == V_JOURNEY && i == 1 && proj.par[P_SESSION] == BG_ENDLESS)
+        return P_EVERY;                          /* Endless: morph every so many rounds (it always morphs) */
     return v == V_BREATH && bg_template(proj.par[P_SESSION]) ? SESSION_KNOB[i] : VIEW_KNOB[v][i];
 }
 static const char *vlabel(int v, int i)
 {
+    if (v == V_JOURNEY && i == 1 && proj.par[P_SESSION] == BG_ENDLESS)
+        return "Every";
     return v == V_BREATH && bg_template(proj.par[P_SESSION]) ? SESSION_LABEL[i] : KNOB_LABEL[v][i];
 }
 
@@ -248,6 +252,21 @@ static void knob_text(int k, char *b)
 }
 
 static void morph_finish(void);
+/* Session and Pattern wait for the knob to settle (a second without a turn) before the engine hears them, so turning
+ * through them to find one starts nothing on the way */
+#define SETTLE_MS 1000u
+static uint32_t settle_t;
+static uint8_t settle_mask;                      /* 1: Session waiting, 2: Pattern */
+static void settle_tick(void)
+{
+    if (settle_mask && plat_ms() - settle_t >= SETTLE_MS) {
+        if (settle_mask & 2u)
+            en_set(P_BPAT, proj.par[P_BPAT]);
+        if (settle_mask & 1u)
+            en_set(P_SESSION, proj.par[P_SESSION]);
+        settle_mask = 0;
+    }
+}
 static void knob_set(int k, int v)
 {
     int lo, hi;
@@ -259,13 +278,24 @@ static void knob_set(int k, int v)
     v = v < lo ? lo : v > hi ? hi : v;
     if (v == knob_get(k))
         return;
+    if (k == P_PACE && en_playing) {             /* the pace is set before the journey, not in it */
+        warn("STOP TO", "CHANGE THE PACE");
+        return;
+    }
     if (k < P_NPARAMS) {
         if (k == P_SESSION && v == BG_ENDLESS && proj.par[P_BPAT] == BG_PFREE) {
             proj.par[P_BPAT] = BG_P44;           /* Endless breathes: 4/4 unless another pattern is chosen */
-            en_set(P_BPAT, BG_P44);
+            settle_mask |= 2u;
         }
         proj.par[k] = (int16_t)v;
-        en_set(k, v);
+        if (k == P_SESSION || k == P_BPAT) {     /* once the knob settles */
+            settle_mask |= k == P_SESSION ? 1u : 2u;
+            settle_t = plat_ms();
+        } else {
+            if (k == P_PACE)
+                proj.par[P_TEMPO] = (int16_t)en_pace_breath(v);
+            en_set(k, v);
+        }
     } else if (k == K_LEDS) {
         proj.leds = (uint8_t)v;
     } else if (k == K_HATS) {
@@ -443,14 +473,17 @@ static void morph_to(int i)                      /* piece i, over Morph's bars (
 
 /* between rounds (Journey, Rounds): as a round ends (its release, or the close), new chords or the next piece,
  * so each round sounds of its own; Same: the whole journey one sound */
-static uint8_t rc_kind;
+static uint8_t rc_kind, rc_rounds;
 static void round_change(void)
 {
     uint8_t k = en_bg_kind;
     if (k != rc_kind && (k == BG_RELEASE || k == BG_CLOSE) && (rc_kind == BG_ROUND || rc_kind == BG_DROPIN)) {
-        if (proj.par[P_SESSION] == BG_ENDLESS) { /* Endless: generative, the next piece every round */
-            morph_to(proj.piece + 1);
-            say_as("NEXT PIECE", piece_name(proj.piece), 0);
+        if (proj.par[P_SESSION] == BG_ENDLESS) { /* Endless: generative, the next piece every so many rounds */
+            if (++rc_rounds >= EN_EVERY[(unsigned)proj.par[P_EVERY] < 6u ? proj.par[P_EVERY] : 0]) {
+                rc_rounds = 0;
+                morph_to(proj.piece + 1);
+                say_as("NEXT PIECE", piece_name(proj.piece), 0);
+            }
         } else if (proj.par[P_RCHANGE] == 1) {
             en_seed(plat_ms());
             en_next();
@@ -615,15 +648,15 @@ static void input(void)
     midi_in();
     if ((e = plat_enc(EN_SELECT)) != 0) {        /* SELECT: the pages; with HOME held, the tempo */
         if (btn >> B_HOME & 1u) {
-            turn(EN_SELECT, P_TEMPO, e);
+            turn(EN_SELECT, P_PACE, e);
             ui.btn_used |= 1u << B_HOME;
             if (ui.view == V_GARDEN) {           /* Tempo is the Garden's first knob */
                 ui.touched = 0;
                 ui.touch_until = plat_ms() + 1200u;
             } else {
                 char t[8];
-                itoa_u((uint32_t)proj.par[P_TEMPO], t);
-                say("TEMPO", t);
+                itoa_u((uint32_t)en_pace_bpm(proj.par[P_PACE]), t);
+                say(en_playing ? "STOP TO" : "PACE", en_playing ? "CHANGE THE PACE" : t);
             }
         } else {
             int v = view_pos(ui.view) + (e > 0 ? 1 : -1);
@@ -864,7 +897,7 @@ static void draw_header(void)
     int msg = plat_ms() < ui.msg_until;
     uint32_t h = hash(hash(hash(2166136261u, proj.piece | (uint32_t)proj.par[P_ROOT] << 8 | (uint32_t)proj.pool << 12),
                            en_playing | ui.dirty << 4 | (uint32_t)msg << 5 | (uint32_t)en_ext << 6 | (uint32_t)proj.par[P_MODE] << 8),
-                      (uint32_t)proj.par[P_TEMPO] | (ui.view == V_SETUP ? plat_cpu_pct() << 8 : 0u) |
+                      (uint32_t)proj.par[P_PACE] | (ui.view == V_SETUP ? plat_cpu_pct() << 8 : 0u) |
                       (uint32_t)(batt() + 1) << 24);
     if (msg)
         h = hash(hash(h, (uint32_t)ui.msg[0][0] << 8 | ui.msg[0][1]), ui.msg_until);
@@ -894,7 +927,7 @@ static void draw_header(void)
             t[2] = 'T';
             t[3] = 0;
         } else {
-            itoa_u((uint32_t)proj.par[P_TEMPO], t);
+            itoa_u((uint32_t)en_pace_bpm(proj.par[P_PACE]), t);
         }
         if (ui.view == V_SETUP) {                 /* Setup: the audio load too */
             char c[12] = "CPU ";
@@ -1525,7 +1558,7 @@ static void sp_page(int all)
         sp_cat(", tempo EXT");
     } else if (ui.view != V_GARDEN) {          /* (the Garden's first knob says it) */
         sp_cat(", tempo ");
-        sp_int((uint32_t)proj.par[P_TEMPO]);
+        sp_int((uint32_t)en_pace_bpm(proj.par[P_PACE]));
     }
     sp_cat(sp_tp.playing ? ", growing" : ", resting");
     if (ui.dirty)
@@ -1605,7 +1638,7 @@ static void sp_piece_text(void)                /* "PIECE Departures, C# Ionian, 
     sp_cat(" ");
     sp_cat(mode_name());
     sp_cat(", tempo ");
-    sp_int((uint32_t)proj.par[P_TEMPO]);
+    sp_int((uint32_t)en_pace_bpm(proj.par[P_PACE]));
 }
 static void sp_piece(void)
 {
@@ -1677,7 +1710,7 @@ static void speak(void)
         if (en_ext)
             sp_cat("EXT");
         else
-            sp_int((uint32_t)proj.par[P_TEMPO]);
+            sp_int((uint32_t)en_pace_bpm(proj.par[P_PACE]));
         ann_say(sp_buf, 0, 0);
     }
     if (ui.help != sp.help) {                         /* a help card: at once */
@@ -1848,6 +1881,7 @@ void ui_init(void)
 void ui_frame(void)
 {
     input();
+    settle_tick();
     morph_step();
     round_change();
     autosave();

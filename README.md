@@ -20,7 +20,8 @@ and falling with the breath, Ocean and Voice breath sounds, the tide, and the br
 | ENV | The Pad (Colour: Rhodes, Voices, Choir, Strings, Glass, Warm). Again: **Breathing**: Sound (Pad, Ocean, Voice), Level, Dip, Air |
 | ARP | The Bells (Level, Density, Tone, Sound: Bell, Piano, Kalimba, Marimba, Glass; the keys play them). Again: **Journey**: Mood, Rounds (Same, Chords, Piece), Morph (a new piece over bars), Shape |
 | FX | The Space. Again: **Binaural**: Level, Carrier (Hz), State (Delta to Gamma), Movement |
-| GLO | Setup. Again: **Tide**: Tide (Round or bars), Depth, Swell, Clock in (As sent, Half) |
+| GLO | Setup. Again: **Tide**: Tide (Round or bars), Depth, Pump (a sidechain dip on each beat), Clock in (As sent, Half) |
+| Garden | Pace (45 to 72 ambient; 90 to 144 the same breath at half, with a dance groove), Evolve, Motion, Drift |
 | REC | In a round: ends it on the breath (in, a pause, a long out). Otherwise Freeze |
 | SELECT | Steps through all the pages, starting from Breath |
 

@@ -42,12 +42,12 @@ said Garden page
 spin K4 20
 wait 300
 said Drift 1 minute 8 seconds
-# HOME + SELECT: the tempo (the Garden's first knob says it)
+# HOME + SELECT: the pace (BreatheFM: not while playing)
 press HOME
 turn SELECT 2 200
 release HOME
 wait 300
-said Tempo 62
+said STOP TO CHANGE THE PACE
 # the keys: a note out of the scale and back in; the root stays
 tapkey w1
 said REMOVED G
@@ -65,11 +65,11 @@ said MODE Phrygian
 turn ALGO -1
 said MODE Dorian
 turn PRESET 1
-said PIECE Departures, C# Ionian, tempo 62
+said PIECE Departures, C# Ionian, tempo 60
 wait 300
 unsaid Level
 turn PRESET -1
-said PIECE Garden, D Dorian, tempo 62
+said PIECE Garden, D Dorian, tempo 60
 wait 300
 # the buttons' messages, said once
 tap REC
@@ -114,7 +114,7 @@ midi FC 00 00
 wait 300
 said RESTING
 wait 1000
-said Tempo 62
+said Tempo 60
 # WHERE: everything again
 where
-said Garden page: Tempo 62, Evolve 35, Motion 50, Drift 1 minute 8 seconds. Piece Garden, D Dorian, resting
+said Garden page: Pace 60, Evolve 35, Motion 50, Drift 1 minute 8 seconds. Piece Garden, D Dorian, resting
