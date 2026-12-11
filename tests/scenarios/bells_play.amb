@@ -1,0 +1,25 @@
+# the Bells page: the keys play the bells (key 0 is F4 with Octave 0), a MIDI keyboard too; the scale stays.
+# Elsewhere the keys still add and take out notes. And Hats the other way up: the knob up, the engine's Hats down
+wait 300
+tap ARP
+wait 100
+expect view 2
+out
+tapkey 0 100
+wait 50
+expect_out USB 91 41 5C
+midi 90 3C 64
+wait 50
+expect_out USB 91 3C 5C
+expect pool 0x6AD
+tap HOME
+tap HOME
+wait 100
+tapkey w1
+wait 50
+expect pool 0x68D
+tap SEQ
+wait 100
+spin K4 10
+wait 50
+expect par27 40

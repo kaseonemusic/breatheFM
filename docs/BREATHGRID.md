@@ -129,6 +129,17 @@ Endless: see Milestone 4b below.
   Break. It opens with a 32-bar arrival (music only), then round 1 on the line. Choosing it with Pattern on Free
   sets 4/4. (The breath grid's own Infinite loop is kept only for its tests.)
 
+## Milestone 4c (done)
+
+- **The saved project's format follows the settings** (app.h PROJ_FORMAT: "BF" and their number), so a project
+  saved by an earlier BreatheFM no longer loads shifted (it gave Binaural 100); it gives the defaults instead.
+  Binaural's default is 0 (off).
+- **The Bells page: the keys play the bells** (F4 up, with Octave), and so does a MIDI keyboard. Everywhere else
+  the keys add and take out notes of the scale, as before.
+- **Hats** on the Pulse page turns the other way: up is longer and fuller (the engine's Hats is the hats'
+  brightness, crisper and shorter as it goes up, which sounded like less).
+- The free screen: "Turn Session or Pattern to begin".
+
 ## Trying it in the simulator
 
 ```

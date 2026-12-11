@@ -38,13 +38,13 @@ static int view_pos(int v)                     /* where a page is in VIEW_ORDER 
     return 0;
 }
 /* the four knobs of each page: a parameter, or one of these; and what the knob is called there */
-enum { K_LEDS = 100, K_CPU, K_NONE };
+enum { K_LEDS = 100, K_CPU, K_NONE, K_HATS };   /* K_HATS: Hats the other way up (up: longer, fuller) */
 static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {P_TEMPO, P_EVOLVE, P_MOTION, P_DRIFT},
     {P_PAD, P_SWELL, P_BRIGHT, P_PADTONE},
     {P_BELLS, P_DENSITY, P_BTONE, P_BOCT},
     {P_BASS, P_BASSOCT, P_GLIDE, P_FIFTH},
-    {P_PULSE, P_HITS, P_SWING, P_HATS},
+    {P_PULSE, P_HITS, P_SWING, K_HATS},
     {P_ECHO, P_ETIME, P_REVERB, P_SIZE},
     {P_ROOT, P_TUNE, P_MIDI, K_LEDS},
     {P_SESSION, P_BPAT, P_BROUND, P_BBREAK},
@@ -200,6 +200,9 @@ static int knob_get(int k)
 {
     if (k < P_NPARAMS)
         return proj.par[k];
+    if (k == K_HATS)                             /* the engine's Hats is the hats' brightness: crisper and shorter
+                                                  * as it goes up, which sounds like less. The knob turns it over */
+        return 100 - proj.par[P_HATS];
     if (k == K_LEDS)
         return proj.leds;
     if (k == K_CPU)
@@ -213,14 +216,14 @@ static void knob_range(int k, int *lo, int *hi)
         *hi = en_param_info(k)->hi;
     } else {
         *lo = 0;
-        *hi = k == K_LEDS ? 2 : k == K_CPU ? 100 : 0;
+        *hi = k == K_LEDS ? 2 : k == K_CPU || k == K_HATS ? 100 : 0;
     }
 }
 static const char *knob_name(int k)
 {
     if (k < P_NPARAMS)
         return en_param_info(k)->name;
-    return k == K_LEDS ? "Lights" : k == K_CPU ? "CPU" : "";
+    return k == K_LEDS ? "Lights" : k == K_CPU ? "CPU" : k == K_HATS ? "Hats" : "";
 }
 static void knob_text(int k, char *b)
 {
@@ -231,8 +234,10 @@ static void knob_text(int k, char *b)
         const char *n = v == 2 ? "Keys" : v ? "On" : "Off";
         while ((*b++ = *n++))
             ;
-    } else if (k == K_CPU) {
+    } else if (k == K_CPU || k == K_HATS) {
         itoa_u((uint32_t)v, b);
+        if (k == K_HATS)
+            return;
         while (*b)
             b++;
         *b++ = '%';
@@ -263,6 +268,10 @@ static void knob_set(int k, int v)
         en_set(k, v);
     } else if (k == K_LEDS) {
         proj.leds = (uint8_t)v;
+    } else if (k == K_HATS) {
+        morph_finish();
+        proj.par[P_HATS] = (int16_t)(100 - v);
+        en_set(P_HATS, proj.par[P_HATS]);
     }
     mark_dirty();
 }
@@ -534,8 +543,12 @@ static void midi_in(void)
         uint32_t st = (pkt >> 8) & 0xFFu, n = (pkt >> 16) & 0x7Fu, v = pkt >> 24;
         if (st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu)
             en_clock(st == 0xF8u ? EN_CLK_TICK : st == 0xFAu ? EN_CLK_START : st == 0xFBu ? EN_CLK_CONTINUE : EN_CLK_STOP);
-        else if (st == 0x90u && v)
-            toggle_note((int)(n % 12u));
+        else if (st == 0x90u && v) {
+            if (ui.view == V_BELLS)              /* the Bells page: a MIDI keyboard plays the bells */
+                en_bell((int)n, (int)v);
+            else
+                toggle_note((int)(n % 12u));
+        }
     }
 }
 
@@ -588,8 +601,12 @@ static void input(void)
     ch = keys ^ ui.keys;
     ui.keys = keys;
     for (i = 0; i < NKEYS; i++)
-        if ((ch & keys) >> i & 1u)
-            toggle_note((int)((5u + i) % 12u));  /* key 0 is F3 */
+        if ((ch & keys) >> i & 1u) {
+            if (ui.view == V_BELLS)              /* the Bells page: the keys play the bells (F4 up, with Octave) */
+                en_bell((int)(65u + i) + 12 * proj.par[P_BOCT], 100);
+            else
+                toggle_note((int)((5u + i) % 12u));   /* key 0 is F3 */
+        }
     if (btn || keys || ch)
         ui.act_t = plat_ms();
     midi_in();
@@ -1034,7 +1051,7 @@ static int help_lines(int b, const char *l[HELP_LINES])
     switch (b) {
     case B_HOME: L("BREATH: SESSION, PATTERN,"); L(" ROUND, BREAK (A SESSION: MOOD,"); L(" BINAURAL, STATE). AGAIN: GARDEN"); L("+ SELECT: TEMPO"); break;
     case B_ENV: L("THE PAD: LEVEL, SWELL,"); L(" BRIGHT, COLOUR"); L("AGAIN: BREATHING"); break;
-    case B_ARP: L("THE BELLS: LEVEL, DENSITY,"); L(" TONE, OCTAVE"); L("AGAIN: THE JOURNEY: MOOD,"); L(" ROUNDS, MORPH, SHAPE"); break;
+    case B_ARP: L("THE BELLS: THE KEYS PLAY THEM"); L(" LEVEL, DENSITY, TONE, OCTAVE"); L("AGAIN: THE JOURNEY: MOOD,"); L(" ROUNDS, MORPH, SHAPE"); break;
     case B_LFO: L("THE BASS"); L("LEVEL, OCTAVE, GLIDE, FIFTH"); break;
     case B_SEQ: L("THE PULSE"); L("LEVEL, HITS, SWING, HATS"); break;
     case B_FX: L("THE SPACE: ECHO, ECHO TIME,"); L(" REVERB, SIZE"); L("AGAIN: BINAURAL"); break;
@@ -1146,8 +1163,8 @@ static void draw_breath(void)
     draw_seed(tmpl || endless || proj.par[P_BPAT] ? en_bg_level : -1.0f, dir);
     if (!(tmpl || endless || proj.par[P_BPAT])) {
         cv_text(10, 22, &FONT_L, "FREE", K_DIM);
-        cv_text(10, 62, &FONT_XS, "SESSION: KNOB 1", K_DIM);
-        cv_text(10, 78, &FONT_XS, "PATTERN: KNOB 2", K_DIM);
+        cv_text(10, 62, &FONT_XS, "TURN SESSION OR", K_DIM);
+        cv_text(10, 78, &FONT_XS, "PATTERN TO BEGIN", K_DIM);
         return;
     }
     {   /* the block, big (a round with its number) */

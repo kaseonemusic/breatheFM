@@ -20,8 +20,10 @@
 enum { OBJ_PROJ, OBJ_PANEL, OBJ_NOBJ };
 #define APP_STORE_MAP {0xFC000u, 0xDC000u}
 #define PROJ_MAGIC 0x314F4E45u           /* "ENO1" */
-#define PROJ_FORMAT 4u                   /* 4: the bass's and the pulse's own settings (3 is carried over;
-                                          * older formats give the recipes) */
+#define PROJ_FORMAT (0x42460000u | P_NPARAMS)   /* BreatheFM: "BF" and the number of settings, so a project saved
+                                                 * with another set (an earlier BreatheFM, AMB-1's 4) gives the
+                                                 * recipes and the defaults; AMB-1 0.9's format 3 is still carried
+                                                 * over */
 #define NPIECES EN_NPIECES
 
 typedef struct {

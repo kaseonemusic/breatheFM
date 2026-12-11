@@ -334,7 +334,7 @@ const char *en_chord_name(const int *pcs, int n, char *buf)
 }
 
 /* ------------------------------------------------------------ commands --- */
-enum { C_SET, C_POOL, C_PLAY, C_NEXT, C_FREEZE, C_SEED, C_PANIC, C_CLOCK, C_REGROW, C_ENDR };
+enum { C_SET, C_POOL, C_PLAY, C_NEXT, C_FREEZE, C_SEED, C_PANIC, C_CLOCK, C_REGROW, C_ENDR, C_BELL };
 #define QN 64u
 static uint32_t q[QN];
 static volatile uint32_t q_w, q_r;
@@ -357,6 +357,7 @@ void en_panic(void) { post(C_PANIC, 0, 0); }
 void en_clock(int msg) { post(C_CLOCK, msg, 0); }
 void en_regrow(void) { post(C_REGROW, 0, 0); }
 void en_end_round(void) { post(C_ENDR, 0, 0); }
+void en_bell(int note, int vel) { post(C_BELL, note, vel); }
 
 /* -------------------------------------------------------------- state --- */
 volatile uint8_t en_playing, en_frozen, en_ext;
@@ -1561,6 +1562,9 @@ static void drain(void)
         case C_PANIC: quiet(); break;
         case C_REGROW: regrow(); break;
         case C_ENDR: gr_end = 1; break;
+        case C_BELL:                             /* played: its loop's shade by the note, so they spread */
+            bell_voice(a % EN_NLOOP, a, 0.25f + 0.75f * (float)b * (1.0f / 127.0f), 0);
+            break;
         }
     }
 }

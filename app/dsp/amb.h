@@ -84,6 +84,7 @@ void en_freeze(int on);
 void en_seed(uint32_t s);                      /* stir some entropy into the generators */
 void en_panic(void);                           /* everything quiet, now */
 void en_regrow(void);                          /* a new piece: fresh loops, the home chord */
+void en_bell(int note, int vel);                /* a bell, played (MIDI note, velocity 1..127): the Bells page's keys */
 void en_end_round(void);                       /* end the breathing round at the bottom of this breath: a session
                                                 * goes to its release; otherwise in, a pause, a long out, the break */
 /* MIDI clock in (as FoMni): ticks drive the 1/16 grid (6 a step) while they keep coming */
