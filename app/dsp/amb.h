@@ -59,6 +59,7 @@ enum {
     P_SESSION, P_BPAT, P_BSWELL, P_BDIP, P_BSHAPE,    /* the Breath Grid: session, pattern, the pad's swell, its dip, its shape */
     P_BSOUND, P_BSLEVEL,                              /* the breath's sound (Pad, Ocean, Voice) and its level */
     P_BLFO, P_BLDEPTH, P_BLTGT,                       /* the breath's tide: its length (a round, or bars), depth, what it moves */
+    P_AIR,                                            /* the pad's air: overtones and brightness that bloom on the inhale */
     P_NPARAMS
 };
 typedef struct {

@@ -27,12 +27,13 @@ New parameters (after AMB-1's, so its pieces are unchanged; the player's, not th
 | 28 | Session | 0..15 | 0 off, 1..14 the templates (T1..T14), 15 Infinite |
 | 29 | Breath | Free, 4/8, 2/4, 4/4, 2/2, 1/1, .5/.5 | the pattern when no session runs |
 | 30 | Swell | 0..100 | how high the inhale takes the pad |
-| 31 | Dip | 0..100 | how far the exhale lets it fall (100: to silence) |
+| 31 | Dip | 0..100 | how much the pad breathes: how far the exhale lets it fall (0: the pad sits still; 100: to silence). The same whatever the Sound |
 | 32 | Shape | Breath, V, U | Breath (default): matched to Casey's own 4/4 breath, an onset at the start of the inhale, a rise to the top, then straight down through the exhale. V: straight lines. U: rounded over the top (soft, hard to follow) |
-| 33 | Sound | Pad, Ocean, Voice | what carries the breath. Pad: the pad alone. Ocean: a wave in on the inhale, its wash out on the exhale, quiet through holds. Voice: a breath after Casey's (a nasal hiss in, a "haa" out), silent through holds. With Ocean or Voice the pad's dip is a third as deep, so the sound leads |
+| 33 | Sound | Pad, Ocean, Voice | what carries the breath. Pad: the pad alone. Ocean: a wave in on the inhale, its wash out on the exhale, quiet through holds. Voice: a breath after Casey's (a nasal hiss in, a "haa" out), silent through holds. The pad breathes as much as Dip says, apart from this |
 | 34 | Breath lvl | 0..100 | the Ocean or Voice level (a gentle curve: 60, the default, sits about 12 dB under the music; 100 about 3 dB under) |
 | 35 | Tide | Round, 8, 16, 32, 64 bars | the breath's own slow breathing. Round: one swell per round (full at its start and end, an ebb between; a round's patterns count as one). Outside a session, Round means 32 bars |
 | 36 | Tide depth | 0..100 | how far it ebbs (50: to half). With Sound on Pad it ebbs the pad's dip instead: the breath gets shallower mid-round |
+| 38 | Air | 0..100 | the pad as a breath: on the inhale its octave and twelfth bloom (a light shimmer) and it opens (Voices from "oo" to "ah", and the pad's filter); on the exhale it darkens again. Only while the pad follows the breath |
 | 37 | Tide on | Breath, All | All: the music follows the tide too, at 40% of the depth |
 
 Infinite: a 32-bar arrival, then 64-bar 4/4 rounds, each followed by a hold set (the hold grows 16, 24, 32, 40 bars,
@@ -57,6 +58,16 @@ then stays at 40) and 16 bars of space, until stopped.
   comes back for the end and the release. Release, hold and recovery are never ebbed.
 - The firmware is BreatheFM: `breathefm.fwsc`, `breathefm_host`, USB names, the splash. Identity `FM-1_444` is a
   placeholder: check it's free on The Firmware Hub before the first release.
+
+## Milestone 1d: the pad apart, and its Air (done)
+
+- Dip is the pad's own breathing whatever the Sound: Ocean or Voice can carry the breath with the pad still, or
+  breathing gently, or fully.
+- Air (default 50): a synthesized shimmer (the octave and twelfth blooming near the top of the inhale) and the
+  pad opening on the inhale, closing on the exhale. Above 900 Hz the Rhodes pad has 7x the energy at the top of
+  the inhale as at the end of the exhale (3x without Air), the Voices pad 12x (1x). No pitch-shift reverb: the
+  FM-1's CPU is the limit.
+- `tests/scenarios/pad_air.amb`: Air 0, 50, 100 on both pad colours, then Ocean with the pad at Dip 30.
 
 ## Trying it in the simulator
 

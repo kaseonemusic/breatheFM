@@ -1,0 +1,39 @@
+# the pad's Air on 4/4 (A Dorian at A = 444, breath tempo 60, bells low, no pulse, the tide off):
+# Rhodes with Air 0, 50, 100 (four breaths each), then Voices the same, then Ocean carrying the breath with the
+# pad still breathing gently (Dip 30, Air 50): the pad and the breath sound set apart
+# params: 22 Pad tone (0 Rhodes, 1 Voices) 31 Dip 33 Sound 34 Breath lvl 36 Tide depth 38 Air
+wait 100
+par 18 60
+par 19 9
+par 20 1
+par 16 16
+par 22 0
+par 0 85
+par 1 20
+par 3 0
+par 30 85
+par 31 80
+par 32 0
+par 36 0
+par 38 0
+par 29 3
+wav pad_air.wav
+wait 31900
+par 38 50
+wait 32000
+par 38 100
+wait 32000
+par 22 1
+par 38 0
+wait 32000
+par 38 50
+wait 32000
+par 38 100
+wait 32000
+par 38 50
+par 31 30
+par 33 1
+par 34 70
+wait 48000
+wavstop
+expect peak_db_max -0.5

@@ -36,6 +36,7 @@ static const en_param_t PARAMS[P_NPARAMS] = {
     {"Session", 0, 15, 0},    {"Breath", 0, BG_NPAT - 1, 0}, {"Swell", 0, 100, 80}, {"Dip", 0, 100, 70},
     {"Shape", 0, BG_NSHAPE - 1, BG_SHAPE_BREATH}, {"Sound", 0, 2, 0}, {"Breath lvl", 0, 100, 60},
     {"Tide", 0, 4, 0},       {"Tide depth", 0, 100, 50}, {"Tide on", 0, 1, 0},
+    {"Air", 0, 100, 50},
 };
 static const char *const BSOUND_NAME[3] = {"Pad", "Ocean", "Voice"};
 static const char *const TIDE_NAME[5] = {"Round", "8 bars", "16 bars", "32 bars", "64 bars"};
@@ -430,6 +431,7 @@ static int bs_dir;
 static float bs_x, bs_secs;
 /* the tide: the breath itself breathes, slowly. 1 full .. 1 - depth; the music's share of it (Tide on All) */
 static float tide = 1.0f, tide_music = 1.0f, bg_dip;
+static float pad_air;                           /* Air: 0..1 */
 static int32_t bg_count = -1;
 static int bg_rhythm = 1;                       /* the pulse plays (a session: in rounds only) */
 /* a pattern on its own: the one breathing now, from where (sixteenths), and the one asked for, which takes over at
@@ -539,7 +541,8 @@ static void pad_coefs(pad_t *v, int i)          /* every 32 samples: the breath,
     f = mtof(v->note + 0.08f * motion * mod[i].v);                          /* a slow drift, as tape */
     v->inc[0] = f * 0.99856f * (1.0f / EN_SR);  /* -2.5 and +2.5 cents */
     v->inc[1] = f * 1.00144f * (1.0f / EN_SR);
-    vw = fm_clampf((float)bright * 0.01f + 0.25f * arcm + 0.2f * motion * mod[(i + 2) % NMOD_PAD].v, 0.0f, 1.0f) * 2.999f;
+    vw = fm_clampf((float)bright * 0.01f + 0.25f * arcm + 0.2f * motion * mod[(i + 2) % NMOD_PAD].v
+                   + (bg_lv >= 0.0f ? pad_air * (0.5f * bg_lv - 0.2f) : 0.0f), 0.0f, 1.0f) * 2.999f;   /* Air: "oo" out, "ah" in */
     a = (int)vw;
     vw -= (float)a;
     f1 = VOWEL[a][0] + (VOWEL[a + 1][0] - VOWEL[a][0]) * vw;
@@ -1245,12 +1248,13 @@ static void apply(int p, int v)
     case P_BSWELL:
     case P_BDIP:
     case P_BSOUND: {                             /* Ocean or Voice carry the breath: the pad swells gently under it */
-        bg_dip = (float)par[P_BDIP] * 0.01f * (par[P_BSOUND] ? 0.35f : 1.0f);
+        bg_dip = (float)par[P_BDIP] * 0.01f;       /* the pad's own breathing, whatever the Sound */
         bg_peak = 0.3f + 0.7f * (float)par[P_BSWELL] * 0.01f;
         bg_floor = bg_peak * (1.0f - bg_dip);
         break;
     }
     case P_BSHAPE: bg_shape = v; break;
+    case P_AIR: pad_air = (float)v * 0.01f; break;
     case P_EVOLVE: evolve = (float)v * 0.01f; break;
     case P_BTONE: btone = (float)v * 0.01f; break;
     case P_PADTONE: pad_handoff(); break;        /* the voices cross over as they did for a new key */
@@ -1505,7 +1509,9 @@ static float plp[4];
 
 static void pad_bus(uint32_t n)
 {
-    const float fc = fm_clampf(700.0f * fm_exp2f(bright * 0.03f + 0.6f * arcm), 300.0f, 9000.0f);
+    const float fc = fm_clampf(700.0f * fm_exp2f(bright * 0.03f + 0.6f * arcm
+                                                 + (bg_lv >= 0.0f ? pad_air * (1.6f * bg_lv - 0.4f) : 0.0f)),
+                               300.0f, 9000.0f);   /* Air: the pad opens on the inhale, closes on the exhale */
     const float c = 1.0f - fm_expf(-FM_TWO_PI * fc * (1.0f / EN_SR));
     uint32_t j;
     for (j = 0; j < n; j++) {
@@ -1537,7 +1543,8 @@ static void render_pad(uint32_t n)
     for (i = 0; i < EN_NPAD; i++) {
         pad_t *v = &pad[i];
         float p0 = v->ph[0], p1 = v->ph[1], amp = v->amp, s0 = v->ic[0], s1 = v->ic[1], s2 = v->ic[2], s3 = v->ic[3],
-              gl, gr, pn, tgt = 0.0f, idx = 0.0f;
+              gl, gr, pn, tgt = 0.0f, idx = 0.0f, shim = 0.0f;
+        const float air_on = bg_lv >= 0.0f ? pad_air : 0.0f;
         uint32_t j;
         if (amp < 1e-5f && pad_gain < 1e-4f) {
             v->amp = 0.0f;
@@ -1559,11 +1566,14 @@ static void render_pad(uint32_t n)
                     tgt = br * v->peak * pad_gain * v->hf;
                 }
                 /* the Rhodes blooms: more overtones as the breath swells (index in turns) */
-                idx = (0.04f + 0.1f * bright * 0.01f + 0.1f * br) * (1.0f + 0.4f * arcm);
+                idx = (0.04f + 0.1f * bright * 0.01f + (0.1f + 0.25f * air_on) * br) * (1.0f + 0.4f * arcm);
+                shim = air_on * br * br * 0.55f;  /* Air: the octave and the twelfth bloom near the top of the inhale */
             }
             if (!v->voices) {                    /* FM, the modulator at the carrier's pitch: a Rhodes */
                 float m = sine(p0) * idx;
                 x = (sine(p0 + m + 1.0f) + 0.12f * sine(2.0f * p0)) * 1.2f;   /* one carrier: no beating */
+                if (shim > 0.001f)
+                    x += shim * (0.5f * sine(2.0f * p0 + 0.25f) + 0.3f * sine(3.0f * p0));
                 p0 += v->inc[0];
                 if (p0 >= 1.0f)
                     p0 -= 1.0f;
@@ -1592,7 +1602,10 @@ static void render_pad(uint32_t n)
             s3 = 2.0f * v2 - s3;
             b2 = v1 * v->c2[3];
             amp += (tgt - amp) * 0.01f;
-            x = (b1 + 0.5f * b2 + 0.45f * l1) * amp;
+            x = b1 + 0.5f * b2 + 0.45f * l1;
+            if (shim > 0.001f)
+                x += shim * 2.4f * (0.5f * sine(2.0f * p0 + 0.25f) + 0.3f * sine(3.0f * p0));
+            x *= amp;
             padl[j] += x * gl;                   /* to the pad's bus: smoothed and chorused below */
             padr[j] += x * gr;
         }

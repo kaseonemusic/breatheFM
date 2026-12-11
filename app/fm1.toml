@@ -18,7 +18,7 @@ credits = "A fork of AMB-1 by Charles Vestal. Built on fm1-base and felucca-bsp,
 # firmware.json, for firmware hubs (fm1-base docs/FIRMWARE-JSON.md)
 author = "Casey McCune (Explore With Casey), from AMB-1 by Charles Vestal"
 description = "BreatheFM turns the M-VAVE FM-1 into a breathwork instrument: generative ambient music that follows a breath pattern and whole session structures (rounds, holds, recovery), with the pad, an ocean or a voice carrying the breath. A fork of Charles Vestal's AMB-1."
-tags = ["breathwork", "ambient", "generative", "fm"]
+tags = ["ambient", "generative", "fm"]
 install = "https://charlesvestal.github.io/fm1-amb/install/"
 site = "https://charlesvestal.github.io/fm1-amb/"
 screenshot = "docs/img/screen-garden.png"
