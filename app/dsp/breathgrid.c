@@ -16,6 +16,8 @@ const char *const BG_KIND_NAME[BG_NKIND] = {"Arrival", "Drop-in", "Round", "Rele
 #define INFINITE (BG_NTEMPLATES + 1)
 
 int bg_nsessions(void) { return BG_NTEMPLATES + 2; }
+int bg_template(int s) { return s >= 1 && s <= BG_NTEMPLATES; }
+typedef char bg_endless_check[BG_ENDLESS == BG_NTEMPLATES + 1 ? 1 : -1];   /* Endless comes after the templates */
 
 const char *bg_session_name(int s)
 {

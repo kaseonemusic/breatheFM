@@ -38,6 +38,10 @@ typedef struct {
 /* sessions: 0 none (the pad breathes free, or on the manual pattern), 1..BG_NTEMPLATES the templates,
  * then Infinite */
 int bg_nsessions(void);                              /* none + the templates + Infinite */
+#define BG_ENDLESS 15                                /* (BG_NTEMPLATES + 1) Endless: the engine's own rounds (Pattern, Round, Break) after a
+                                                      * 32-bar arrival; bg_locate's Infinite is kept for the tests */
+#define BG_ENDLESS_ARRIVAL 32
+int bg_template(int s);                              /* s is one of the fourteen templates */
 const char *bg_session_name(int s);
 const char *bg_session_short(int s);                 /* for the knob: "Inner", "Dose 3", "Infinite" */
 int bg_session_bars(int s);                          /* 0: none or Infinite */

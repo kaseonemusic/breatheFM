@@ -72,11 +72,11 @@ static const uint8_t SESSION_KNOB[4] = {P_SESSION, P_MOOD, P_BINLVL, P_BINSTATE}
 static const char *const SESSION_LABEL[4] = {"Session", "Mood", "Binaural", "State"};
 static int vknob(int v, int i)
 {
-    return v == V_BREATH && proj.par[P_SESSION] > 0 ? SESSION_KNOB[i] : VIEW_KNOB[v][i];
+    return v == V_BREATH && bg_template(proj.par[P_SESSION]) ? SESSION_KNOB[i] : VIEW_KNOB[v][i];
 }
 static const char *vlabel(int v, int i)
 {
-    return v == V_BREATH && proj.par[P_SESSION] > 0 ? SESSION_LABEL[i] : KNOB_LABEL[v][i];
+    return v == V_BREATH && bg_template(proj.par[P_SESSION]) ? SESSION_LABEL[i] : KNOB_LABEL[v][i];
 }
 
 /* the screen's colours: BreatheFM's, after SAMSARA's (Tomorrow's Man): a night indigo, gold for the text and the
@@ -255,6 +255,10 @@ static void knob_set(int k, int v)
     if (v == knob_get(k))
         return;
     if (k < P_NPARAMS) {
+        if (k == P_SESSION && v == BG_ENDLESS && proj.par[P_BPAT] == BG_PFREE) {
+            proj.par[P_BPAT] = BG_P44;           /* Endless breathes: 4/4 unless another pattern is chosen */
+            en_set(P_BPAT, BG_P44);
+        }
         proj.par[k] = (int16_t)v;
         en_set(k, v);
     } else if (k == K_LEDS) {
@@ -1112,15 +1116,15 @@ static void draw_breath(void)
                                        "INTEGRATE", "END", "CLOSING", "BREAK"};
     static const char *const DIR[] = {"", "IN", "OUT", "HOLD"};
     char t[32], v[12];
-    int sess = proj.par[P_SESSION], kind = en_bg_kind < BG_NKIND ? en_bg_kind : BG_DONE, dir = en_bg_dir & 3, i, bar8;
+    int sess = proj.par[P_SESSION], tmpl = bg_template(sess), endless = sess == BG_ENDLESS, kind = en_bg_kind < BG_NKIND ? en_bg_kind : BG_DONE, dir = en_bg_dir & 3, i, bar8;
     float tempo = (float)(proj.par[P_TEMPO] > 0 ? proj.par[P_TEMPO] : 60);
     int32_t x;
-    /* the session's name, or the pattern on its own */
-    if (sess > 0) {
+    /* the session's name, or the pattern on its own (Endless: its pattern too) */
+    if (tmpl) {
         caps(t, bg_session_name(sess), sizeof t);
-    } else if (proj.par[P_BPAT]) {
-        en_param_text(P_BPAT, proj.par[P_BPAT], v);
-        caps(t, "Pattern ", sizeof t);
+    } else if (endless || proj.par[P_BPAT]) {
+        en_param_text(P_BPAT, proj.par[P_BPAT] ? proj.par[P_BPAT] : BG_P44, v);
+        caps(t, endless ? "Endless, " : "Pattern ", sizeof t);
         for (i = 0; t[i]; i++)
             ;
         for (x = 0; v[x] && i < 20; x++)
@@ -1139,18 +1143,18 @@ static void draw_breath(void)
         caps(t, "No session", sizeof t);
     }
     cv_text(10, 4, &FONT_XS, t, K_DIM);
-    draw_seed(sess > 0 || proj.par[P_BPAT] ? en_bg_level : -1.0f, dir);
-    if (!(sess > 0 || proj.par[P_BPAT])) {
+    draw_seed(tmpl || endless || proj.par[P_BPAT] ? en_bg_level : -1.0f, dir);
+    if (!(tmpl || endless || proj.par[P_BPAT])) {
         cv_text(10, 22, &FONT_L, "FREE", K_DIM);
         cv_text(10, 62, &FONT_XS, "SESSION: KNOB 1", K_DIM);
         cv_text(10, 78, &FONT_XS, "BREATH: KNOB 2", K_DIM);
         return;
     }
     {   /* the block, big (a round with its number) */
-        const char *k = sess > 0 || kind == BG_CLOSE || kind == BG_BREAK ? KIND[kind] : "ROUND";
+        const char *k = tmpl || kind == BG_CLOSE || kind == BG_BREAK || kind == BG_ARRIVAL ? KIND[kind] : "ROUND";
         const felucca_font_t *f = text_w(&FONT_L, k) <= 124 ? &FONT_L : &FONT_M;
         x = cv_text(10, f == &FONT_L ? 22 : 28, f, k, K_TEXT);
-        if ((kind == BG_ROUND || kind == BG_BREAK) && en_bg_round && (sess > 0 || proj.par[P_BROUND] || kind == BG_BREAK)) {
+        if ((kind == BG_ROUND || kind == BG_BREAK) && en_bg_round && (tmpl || endless || proj.par[P_BROUND] || kind == BG_BREAK)) {
             itoa_u(en_bg_round, v);
             cv_text(x + 6, 30, &FONT_M, v, K_ACC);
         }
@@ -1187,7 +1191,7 @@ static void draw_breath(void)
     for (i = 0; i < 8; i++)
         disc(14.0f + (float)i * 13.0f, 108.0f, 3.5f, i < bar8 ? K_PAD_T : i == bar8 ? K_ACC : K_LINE);
     /* the time: left in the session, to the next round in a break, or since the start */
-    if ((sess > 0 && kind != BG_DONE) || (sess <= 0 && en_bg_left >= 0.0f)) {
+    if ((tmpl && kind != BG_DONE) || (!tmpl && en_bg_left >= 0.0f)) {
         float secs = (en_bg_left >= 0.0f ? en_bg_left : en_bg_bar) * 4.0f * 60.0f / tempo;
         int sec = (int)(secs + 0.5f);
         itoa_u((uint32_t)(sec / 60), t);
@@ -1198,8 +1202,8 @@ static void draw_breath(void)
         t[i++] = (char)('0' + sec % 10);
         t[i] = 0;
         x = cv_text(10, 120, &FONT_B, t, K_TEXT);
-        cv_text(x + 6, 122, &FONT_XS, sess > 0 ? (en_bg_left >= 0.0f ? "LEFT" : "IN") : "TO THE NEXT ROUND", K_DIM);
-    } else if (sess > 0) {
+        cv_text(x + 6, 122, &FONT_XS, tmpl ? "LEFT" : kind == BG_ARRIVAL ? "TO ROUND 1" : "TO THE NEXT ROUND", K_DIM);
+    } else if (tmpl) {
         cv_text(10, 120, &FONT_B, "COMPLETE", K_TEXT);
     }
     if (DIR[dir][0] && en_bg_level >= 0.0f)                  /* the breath, under the seed */

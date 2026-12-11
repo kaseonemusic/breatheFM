@@ -476,10 +476,14 @@ static float tide = 1.0f, tide_music = 1.0f, bg_dip;
 /* no session: generative rounds. A round of so many breaths (or always), ended by its count or by hand with the
  * close (in, a pause, a long out), then a break of free breathing to an 8-bar line, then the next round. A session
  * ended by hand goes to its release. In a break (and a session's space) the garden leans darker */
-enum { GR_ROUND, GR_CLOSE, GR_BREAK };
+enum { GR_ROUND, GR_CLOSE, GR_BREAK, GR_ARRIVE };   /* GR_ARRIVE: Endless's arrival */
 static int gr_phase, gr_count, gr_round = 1, gr_end;
 static int32_t gr_last = -1;
 static float gr_t0, gr_until, bg_skip, dark;
+static int pat_want(void)                       /* the pattern asked for: Endless breathes 4/4 if it's left Free */
+{
+    return par[P_SESSION] == BG_ENDLESS && par[P_BPAT] == BG_PFREE ? BG_P44 : par[P_BPAT];
+}
 volatile int16_t en_bg_breaths = -1;
 volatile uint8_t en_bg_ending;
 static float pad_air;                           /* Air: 0..1 */
@@ -1300,8 +1304,10 @@ static void apply(int p, int v)
         bg_count = -1;
         bg_origin = 0.0f;
         bg_switch = -1.0f;
-        bg_pat = par[P_BPAT];
-        gr_phase = GR_ROUND, gr_count = 0, gr_round = 1, gr_end = 0, gr_last = -1, bg_skip = 0.0f;
+        bg_pat = par[P_SESSION] == BG_ENDLESS ? BG_PFREE : par[P_BPAT];
+        gr_phase = par[P_SESSION] == BG_ENDLESS ? GR_ARRIVE : GR_ROUND;
+        gr_until = (float)BG_ENDLESS_ARRIVAL * 16.0f;
+        gr_count = 0, gr_round = 1, gr_end = 0, gr_last = -1, bg_skip = 0.0f;
         break;
     case P_BSWELL:
     case P_BDIP:
@@ -1468,8 +1474,10 @@ static void play_start(int from_top)
         bg_count = -1;
         bg_origin = 0.0f;
         bg_switch = -1.0f;
-        bg_pat = par[P_BPAT];
-        gr_phase = GR_ROUND, gr_count = 0, gr_round = 1, gr_end = 0, gr_last = -1, bg_skip = 0.0f;
+        bg_pat = par[P_SESSION] == BG_ENDLESS ? BG_PFREE : par[P_BPAT];
+        gr_phase = par[P_SESSION] == BG_ENDLESS ? GR_ARRIVE : GR_ROUND;
+        gr_until = (float)BG_ENDLESS_ARRIVAL * 16.0f;
+        gr_count = 0, gr_round = 1, gr_end = 0, gr_last = -1, bg_skip = 0.0f;
         for (i = 0; i < EN_NDRUM; i++)
             drum_pos[i] = 0;
         for (i = 0; i < EN_NLOOP; i++)
@@ -2049,7 +2057,7 @@ static void breath_step(void)
         frac = fm_clampf(1.0f - pulse_left / (step_len * (1.0f / 6.0f)), 0.0f, 1.0f);
     pos = bg_pulses ? ((float)(bg_pulses - 1u) + frac) * (1.0f / 6.0f) : 0.0f;   /* sixteenths */
     en_bg_breaths = -1;
-    if (par[P_SESSION] > 0) {
+    if (bg_template(par[P_SESSION])) {
         bg_locate(par[P_SESSION], pos + bg_skip, &bgw);
         if (gr_end && bgw.kind != BG_ROUND && bgw.kind != BG_DROPIN)
             gr_end = 0;                         /* nothing to end */
@@ -2063,6 +2071,20 @@ static void breath_step(void)
         }
         gr_last = (int32_t)bgw.step * 4096 + bgw.breath;
         en_bg_breaths = (int16_t)bgw.breaths_left;
+    } else if (gr_phase == GR_ARRIVE) {         /* Endless: music only, then round 1 on the line */
+        bg_pattern(BG_PFREE, pos, &bgw);
+        bgw.kind = BG_ARRIVAL;
+        bgw.round = 1;
+        bgw.left = (gr_until - pos) * (1.0f / 16.0f);
+        gr_end = 0;
+        if (pos >= gr_until) {
+            gr_phase = GR_ROUND;
+            gr_count = 0;
+            gr_last = -1;
+            bg_pat = pat_want();
+            bg_origin = gr_until;
+            bg_switch = -1.0f;
+        }
     } else if (gr_phase == GR_CLOSE) {
         bg_pattern(BG_PFREE, pos, &bgw);
         bgw.kind = BG_CLOSE;
@@ -2087,12 +2109,12 @@ static void breath_step(void)
             gr_round = gr_round < 255 ? gr_round + 1 : 255;
             gr_count = 0;
             gr_last = -1;
-            bg_pat = par[P_BPAT];
+            bg_pat = pat_want();
             bg_origin = gr_until;
             bg_switch = -1.0f;
         }
     } else {
-        if (par[P_BPAT] != bg_pat && bg_switch < 0.0f) {     /* asked for: when does it take over */
+        if (pat_want() != bg_pat && bg_switch < 0.0f) {      /* asked for: when does it take over */
             float len = (BG_PAT_IN[bg_pat] + BG_PAT_OUT[bg_pat]) * 4.0f, d = pos - bg_origin;
             if (len <= 0.0f)
                 len = 16.0f, d = pos;                       /* from Free: the next bar */
@@ -2103,7 +2125,7 @@ static void breath_step(void)
                 bg_switch = pos;
         }
         if (bg_switch >= 0.0f && pos >= bg_switch) {
-            bg_pat = par[P_BPAT];
+            bg_pat = pat_want();
             bg_origin = bg_switch;
             bg_switch = -1.0f;
         }
@@ -2159,7 +2181,7 @@ static void breath_step(void)
         bs_dir = en_playing ? bg_phase(&bgw, &bs_x, &beats) : BG_FREE;
         bs_secs = beats * 60.0f / (float)(par[P_TEMPO] > 0 ? par[P_TEMPO] : 60);
     }
-    bg_rhythm = (par[P_SESSION] <= 0 && bg_pat == BG_PFREE) || bgw.kind == BG_ROUND;
+    bg_rhythm = (par[P_SESSION] <= 0 && bg_pat == BG_PFREE) || bgw.kind == BG_ROUND;   /* (Endless: rounds only) */
     dark += ((bgw.kind == BG_BREAK || bgw.kind == BG_SPACE ? 1.0f : 0.0f) - dark) * 0.0015f;   /* ~4 s */
     en_bg_ending = (uint8_t)gr_end;
     if (bg_lv >= 0.0f) {

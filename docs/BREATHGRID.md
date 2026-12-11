@@ -38,8 +38,7 @@ New parameters (after AMB-1's, so its pieces are unchanged; the player's, not th
 | 38 | Air | 0..100 | the pad as a breath: on the inhale its octave and twelfth bloom (a light shimmer) and it opens (Voices from "oo" to "ah", and the pad's filter); on the exhale it darkens again. Only while the pad follows the breath |
 | 37 | Tide on | Breath, All | All: the music follows the tide too, at 40% of the depth |
 
-Infinite: a 32-bar arrival, then 64-bar 4/4 rounds, each followed by a hold set (the hold grows 16, 24, 32, 40 bars,
-then stays at 40) and 16 bars of space, until stopped.
+Endless: see Milestone 4b below.
 
 ## Milestone 1b: the Breath curve and the breath's sound (done)
 
@@ -123,6 +122,12 @@ then stays at 40) and 16 bars of space, until stopped.
 - **The Breath page with a session:** Session, Mood, Binaural, State. Without one: Session, Pattern, Round,
   Break.
 - Labels: Pattern (was Breath), Round (was Breaths).
+
+## Endless (milestone 4b)
+
+- Endless runs the engine's own rounds, as without a session: the Breath page shows Session, Pattern, Round,
+  Break. It opens with a 32-bar arrival (music only), then round 1 on the line. Choosing it with Pattern on Free
+  sets 4/4. (The breath grid's own Infinite loop is kept only for its tests.)
 
 ## Trying it in the simulator
 

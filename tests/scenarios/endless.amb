@@ -1,0 +1,13 @@
+# Endless: the Breath page as without a session (Session, Pattern, Round, Break); a 32-bar arrival, then rounds
+# (Pattern left Free: 4/4), here of 10 breaths with 16-bar breaks
+wait 300
+par 18 60
+par 40 1
+spin K1 15
+wait 300
+expect par28 15
+shot endless_arrival.png
+wait 140000
+shot endless_round.png
+expect view 7
+expect par29 3
