@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 // Copyright (C) 2026 Charles Vestal
+// Copyright (C) 2026 Casey McCune (PLAY first)
 // The browser build in Node: boot it, press a few keys, expect sound and screen frames.
 import fs from "fs";
 const wasm = fs.readFileSync(process.argv[2]);
@@ -10,6 +11,9 @@ const { instance } = await WebAssembly.instantiate(wasm, { wasi_snapshot_preview
 const ex = instance.exports; mem = ex.memory;
 if (ex._initialize) ex._initialize();
 ex.web_master(2800); ex.web_boot();
+// BreatheFM is silent until PLAY (B_PLAY, 10 in plat.h): press it, let it go
+const B_PLAY = 10;
+for (let i = 0; i < 20; i++) { ex.web_buttons(i < 6 ? 1 << B_PLAY : 0); ex.web_render(128); }
 let peak = 0;
 const WHITE = [0,2,4,6,7,9,11,12,14,16,18,19,21,23,24,26];
 for (let i = 0; i < 400; i++) {
