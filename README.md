@@ -17,13 +17,13 @@ and falling with the breath, Ocean and Voice breath sounds, the tide, and the br
 | | |
 |---|---|
 | HOME | **Breath**: Session, Pattern, Round (breaths in a round), Break; with a session: Session, Mood, Binaural, State. Again: AMB-1's Garden |
-| ENV | The Pad (Colour: Rhodes, Voices, Choir, Strings, Glass, Warm). Again: **Breathing**: Sound (Pad, Ocean, Voice), Level, Dip, Air |
+| ENV | The Pad (Colour: Rhodes, Voices, Choir, Strings, Glass, Warm). Again: **Breathing**: Sound (Off, Ocean, Voice, Noise), Level, Dip, Focus |
 | ARP | The Bells (Level, Density, Tone, Sound: Bell, Piano, Kalimba, Marimba, Glass; the keys play them). Again: **Journey**: Mood, Rounds (Same, Chords, Piece), Morph (a new piece over bars), Shape |
 | FX | The Space. Again: **Binaural**: Level, Carrier (Hz), State (Delta to Gamma), Movement |
 | GLO | Setup. Again: **Tide**: Tide (Round or bars), Depth, Pump (a sidechain dip on each beat), Clock in (As sent, Half) |
 | Garden | Pace (45 to 72 ambient; 90 to 144 the same breath at half, with a dance groove), Evolve, Motion, Drift |
 | REC | In a round: ends it on the breath (in, a pause, a long out). Otherwise Freeze |
-| SELECT | Steps through all the pages, starting from Breath |
+| SELECT | Steps through the pages: Breath, Breathing, Binaural, Pad, Bells, Bass, Pulse, Space, then the settings (Journey, Tide, Garden, Setup) |
 
 Sessions: the fourteen templates of The Breath Grid (One Round to Ceremony 120) and Endless. A pattern on its
 own: 4/8, 2/4, 4/4, 2/2, 1/1, .5/.5, changing at the bottom of a breath. Tempo is the breath tempo: at 60 a beat

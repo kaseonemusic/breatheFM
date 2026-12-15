@@ -25,8 +25,10 @@ static const char *const VIEW_NAME[NVIEWS] = {"Garden", "Pad", "Bells", "Bass", 
                                               "Breath", "Breathing", "Tide", "Journey", "Binaural"};
 static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_ENV, B_ARP, B_LFO, B_SEQ, B_FX, B_GLO, B_HOME, B_ENV, B_GLO,
                                          B_ARP, B_FX};
-static const uint8_t VIEW_ORDER[NVIEWS] = {V_BREATH, V_BPAD, V_BIN, V_JOURNEY, V_TIDE, V_GARDEN, V_PAD, V_BELLS,
-                                           V_BASS, V_PULSE, V_SPACE, V_SETUP};
+/* SELECT's order: what's played first (the breath, its sound, binaural, the instruments), then what's set (the
+ * space, the journey, the tide, the garden, setup) */
+static const uint8_t VIEW_ORDER[NVIEWS] = {V_BREATH, V_BPAD, V_BIN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE,
+                                           V_JOURNEY, V_TIDE, V_GARDEN, V_SETUP};
 static const uint8_t VIEW_FIRST[NVIEWS] = {0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0};   /* 1: its button's first page (else its second) */
 #define BREATH_VIEW(v) ((v) >= V_BREATH)
 static int view_pos(int v)                     /* where a page is in VIEW_ORDER */
@@ -62,7 +64,7 @@ static const char *const KNOB_LABEL[NVIEWS][4] = {
     {"Echo", "Echo time", "Reverb", "Size"},
     {"Root", "Tune", "MIDI out", "Lights"},
     {"Session", "Pattern", "Round", "Break"},
-    {"Sound", "Level", "Dip", "Air"},
+    {"Sound", "Level", "Dip", "Focus"},
     {"Tide", "Depth", "Pump", "Clock in"},
     {"Mood", "Rounds", "Morph", "Shape"},
     {"Level", "Carrier", "State", "Movement"},

@@ -1,20 +1,20 @@
 {
   "schema": 1,
-  "id": "amb",
-  "name": "AMB-1",
-  "author": "Charles Vestal",
+  "id": "breathefm",
+  "name": "BreatheFM",
+  "author": "Casey McCune (Explore With Casey), from AMB-1 by Charles Vestal",
   "license": "MPL-2.0",
-  "tagline": "A generative ambient machine for the FM-1",
-  "description": "AMB-1 turns the M-VAVE FM-1 into a generative ambient machine, inspired by Brian Eno's Music for Airports. It plays itself from the moment it's switched on: breathing voices, soft bells on tape loops of unequal length, a gliding bass and quiet Euclidean percussion, through a tape echo and a plate reverb. It has eight pieces, and it is an album as much as an instrument. You don't perform it, you tend it: pick a piece and a scale, take notes out, put them back, and let it grow.",
+  "tagline": "Generative breathwork sessions for the FM-1",
+  "description": "BreatheFM turns the M-VAVE FM-1 into a breathwork instrument: generative ambient music that follows a breath pattern and whole session structures (rounds, holds, recovery), with an ocean, a voice or soft noise carrying the breath. A fork of Charles Vestal's AMB-1.",
   "tags": ["ambient", "generative", "fm"],
   "install": "https://charlesvestal.github.io/fm1-amb/install/",
   "site": "https://charlesvestal.github.io/fm1-amb/",
-  "source": "https://github.com/charlesvestal/fm1-amb",
+  "source": "https://github.com/kaseonemusic/breatheFM",
   "screenshot": "docs/img/screen-garden.png",
   "hardware": {
     "models": ["FM-1"],
     "flash": ["856014", "B36014"],
     "features": ["usb-audio-in", "screen-reader"]
   },
-  "credits": "Built on fm1-base and felucca-bsp, from Felucca by Leo Kuroshita (Hügelton Instruments)."
+  "credits": "A fork of AMB-1 by Charles Vestal. Built on fm1-base and felucca-bsp, from Felucca by Leo Kuroshita (Hügelton Instruments)."
 }

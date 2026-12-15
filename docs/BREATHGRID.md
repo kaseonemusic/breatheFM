@@ -31,11 +31,11 @@ New parameters (after AMB-1's, so its pieces are unchanged; the player's, not th
 | 40 | Round (Breaths) | Always, 10..80 | no session: the breaths in a round |
 | 41 | Break | 8..48 bars | no session: the break after a round (then to the next 8-bar line) |
 | 32 | Shape | Breath, V, U | Breath (default): matched to Casey's own 4/4 breath, an onset at the start of the inhale, a rise to the top, then straight down through the exhale. V: straight lines. U: rounded over the top (soft, hard to follow) |
-| 33 | Sound | Pad, Ocean, Voice | what carries the breath. Pad: the pad alone. Ocean: a wave in on the inhale, its wash out on the exhale, quiet through holds. Voice: a breath after Casey's (a nasal hiss in, a "haa" out), silent through holds. The pad breathes as much as Dip says, apart from this |
+| 33 | Sound | Off, Ocean, Voice, Noise | what carries the breath (default Ocean). Off: the pad's own swell only. Noise: plain air with Voice's loudness curve. Ocean: a wave in on the inhale, its wash out on the exhale, quiet through holds. Voice: a breath after Casey's (a nasal hiss in, a "haa" out), silent through holds. The pad breathes as much as Dip says, apart from this |
 | 34 | Breath lvl | 0..100 | the Ocean or Voice level (a gentle curve: 60, the default, sits about 12 dB under the music; 100 about 3 dB under) |
 | 35 | Tide | Round, 8, 16, 32, 64 bars | the breath's own slow breathing. Round: one swell per round (full at its start and end, an ebb between; a round's patterns count as one). Outside a session, Round means 32 bars |
-| 36 | Tide depth | 0..100 | how far it ebbs (50: to half). With Sound on Pad it ebbs the pad's dip instead: the breath gets shallower mid-round |
-| 38 | Air | 0..100 | the pad as a breath: on the inhale its octave and twelfth bloom (a light shimmer) and it opens (Voices from "oo" to "ah", and the pad's filter); on the exhale it darkens again. Only while the pad follows the breath |
+| 36 | Tide depth | 0..100 | how far it ebbs (50: to half). With Sound Off it ebbs the pad's dip instead: the breath gets shallower mid-round |
+| 38 | Focus | 0..100 | (was Air) the breath sound's edge: up, its filters narrow and ring, and it sits more present (about +4 dB at 100); down, wide and soft. The pad's shimmer is now fixed at the old Air 50 |
 | 37 | Tide on | Breath, All | All: the music follows the tide too, at 40% of the depth |
 
 Endless: see Milestone 4b below.
@@ -182,6 +182,19 @@ app/build/host/breathefm_host tests/scenarios/breath_sounds.amb app/build/demo
 ```
 
 Script commands added in `app/host.c`: `par N V` (set parameter N to V) and `breathlog` (print where the session is).
+
+## December 15 update
+
+- **Played bells** follow the Bells page's Level (as loud as before at 100, about 12 dB down at 50).
+- **Breath sound level** back up about 5.5 dB: halfway, in dB, between the first level and the quietest.
+- **Sound**: Off, Ocean, Voice, Noise (default Ocean). The pad as the breath sound is gone, with its resonant
+  band-pass. Off leaves the pad's own swell (Dip) as the only breath.
+- **Voice and Noise follow Casey's recorded 4/4 loop** point by point (33 points each for inhale and exhale,
+  stretched to the pattern): a quick onset in that thins as the lungs fill, the exhale loudest at its start and
+  falling almost by steps. Each breath varies a little in level and colour, and the exhale's band falls as the air
+  runs out. Envelope correlation with the loop: 0.97-0.98.
+- **Focus** replaces Air on the Breathing page (same parameter slot, so saves keep).
+- **SELECT order**: Breath, Breathing, Binaural, Pad, Bells, Bass, Pulse, Space, Journey, Tide, Garden, Setup.
 
 ## Not yet
 
