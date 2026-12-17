@@ -6,6 +6,7 @@
  * The pieces (their recipes are the engine's, en_piece): each keeps its own settings as you leave it;
  * Tune and MIDI out are global, and in BreatheFM the tempo and everything of the breath (amb.h EN_PLAYER_PAR). */
 project_t proj;
+_Static_assert(sizeof(project_t) <= PLAT_STORE_MAX, "the project fits one store object");
 
 const char *piece_name(int i) { return en_piece_name(i); }
 
@@ -112,19 +113,58 @@ static void from_v3(const project_v3_t *o)
         proj.par[p] = p < V3_NPARAMS ? o->par[p] : r.par[p];
 }
 
+/* BreatheFM before the recorded loop (53 settings): carried over, the loop's three at their defaults (they are the
+ * player's, not a piece's) */
+#define V53_NPARAMS 53
+typedef struct {
+    int16_t par[V53_NPARAMS];
+    uint16_t pool;
+} slot_v53_t;
+typedef struct {
+    uint32_t magic, format;
+    int16_t par[V53_NPARAMS];
+    uint16_t pool;
+    uint8_t leds, piece, rsv0[2];
+    slot_v53_t slot[NPIECES];
+    uint8_t rsv[16];
+} project_v53_t;
+
+static void from_v53(const project_v53_t *o)
+{
+    int i, p;
+    proj.magic = PROJ_MAGIC;
+    proj.format = PROJ_FORMAT;
+    proj.pool = o->pool;
+    proj.leds = o->leds;
+    proj.piece = o->piece < NPIECES ? o->piece : 0;
+    for (p = 0; p < P_NPARAMS; p++)
+        proj.par[p] = p < V53_NPARAMS ? o->par[p] : en_param_info(p)->def;
+    for (i = 0; i < NPIECES; i++) {
+        for (p = 0; p < P_NPARAMS; p++)
+            proj.slot[i].par[p] = p < V53_NPARAMS ? o->slot[i].par[p] : en_param_info(p)->def;
+        proj.slot[i].pool = o->slot[i].pool;
+    }
+    memset(&proj.loop, 0, sizeof proj.loop);
+}
+
 int project_load(void)
 {
     static union {
         project_t now;
         project_v3_t v3;
+        project_v53_t v53;
     } buf;
     int n;
     memset(&buf, 0, sizeof buf);
     n = plat_store_load(OBJ_PROJ, &buf, sizeof buf);
     if (n >= 8 && buf.now.magic == PROJ_MAGIC && buf.now.format == 3u)
         from_v3(&buf.v3);
+    else if (n >= 8 && buf.now.magic == PROJ_MAGIC && buf.now.format == (0x42460000u | V53_NPARAMS))
+        from_v53(&buf.v53);
     else
         proj = buf.now;
+    if (proj.loop.n > EN_LREC_MAX)
+        proj.loop.n = 0;
     if (n >= 8 && project_valid())
         return 0;
     project_defaults();
@@ -134,6 +174,7 @@ int project_load(void)
 int project_save(void)
 {
     keep();
+    proj.loop = en_lrec;                         /* the loop as it is now (a pass being recorded: so far) */
     return plat_store_save(OBJ_PROJ, &proj, sizeof proj);
 }
 

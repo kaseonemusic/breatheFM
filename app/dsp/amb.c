@@ -21,7 +21,9 @@ const uint16_t EN_MODE_POOL[EN_NMODES] = {
     B(0, 2, 4, 5, 7, 9, 11), B(0, 2, 3, 5, 7, 9, 10), B(0, 1, 3, 5, 7, 8, 10), B(0, 2, 4, 6, 7, 9, 11),
     B(0, 2, 4, 5, 7, 9, 10), B(0, 2, 3, 5, 7, 8, 10), B(0, 2, 4, 7, 9, 9, 9),  B(0, 3, 5, 7, 10, 10, 10)};
 #undef B
-const uint8_t EN_LOOP_LEN[EN_NLOOP] = {13, 17, 23, 29};
+uint8_t EN_LOOP_LEN[EN_NLOOP] = {13, 17, 23, 29};
+static const uint8_t LOOP_LEN_AMB[EN_NLOOP] = {13, 17, 23, 29};   /* primes: they never line up (Eno's tape loops) */
+static const uint8_t LOOP_LEN_DANCE[EN_NLOOP] = {8, 16, 16, 8};  /* the dance paces: 2 and 4 bars, by the bar */
 const uint8_t EN_DRUM_N[EN_NDRUM] = {16, 12, 7};
 
 static const en_param_t PARAMS[P_NPARAMS] = {
@@ -42,7 +44,9 @@ static const en_param_t PARAMS[P_NPARAMS] = {
     {"Binaural", 0, 100, 0}, {"Carrier", 0, 10, 8},   {"State", 0, 6, 2},     {"Movement", 0, 100, 40},
     {"Instrument", 0, 4, 0},
     {"Pace", 0, EN_NPACE - 1, 4}, {"Pump", 0, 100, 0}, {"Every", 0, 5, 0},
+    {"Loop length", 0, 3, 2}, {"Snap", 0, 1, 1}, {"Garden", 0, 1, 0},
 };
+static const char *const LLEN_NAME[4] = {"1 bar", "2 bars", "4 bars", "8 bars"};
 static const char *const BSOUND_NAME[4] = {"Off", "Ocean", "Voice", "Noise"};
 static const char *const TIDE_NAME[5] = {"Round", "8 bars", "16 bars", "32 bars", "64 bars"};
 static const uint8_t ROUND_BREATHS[10] = {0, 10, 15, 20, 25, 30, 40, 50, 60, 80};   /* Breaths: 0 always */
@@ -56,6 +60,7 @@ int en_pace_bpm(int i) { return PACE_BPM[(unsigned)i < EN_NPACE ? i : 4]; }
 int en_pace_breath(int i) { return (unsigned)i < EN_NPACE && i >= 8 ? PACE_BPM[i] / 2 : en_pace_bpm(i); }
 const uint8_t EN_EVERY[6] = {1, 2, 3, 4, 6, 8};
 static int dance;                               /* the pace is a dance one */
+static int lens_set;                            /* the garden loops' lengths set for the pace */
 static float pump_a = 1.0f, pump_b = 1.0f;      /* Pump: the duck at the last chunk's start, this one's */
 static const char *const PAD_NAME[6] = {"Rhodes", "Voices", "Choir", "Strings", "Glass", "Warm"};
 static const char *const INST_NAME[5] = {"Bell", "Piano", "Kalimba", "Marimba", "Glass"};
@@ -159,6 +164,12 @@ void en_param_text(int i, int v, char *b)
         s = TIDE_NAME[(unsigned)v < 5u ? v : 0];
     else if (i == P_BLTGT)
         s = v ? "All" : "Breath";
+    else if (i == P_LLEN)
+        s = LLEN_NAME[(unsigned)v < 4u ? v : 0];
+    else if (i == P_LSNAP)
+        s = v ? "1/16" : "Free";
+    else if (i == P_LWITH)
+        s = v ? "Play" : "Rest";
     if (i == P_PACE) {                           /* the pace: its tempo */
         itoa_s(en_pace_bpm(v), b);
         return;
@@ -363,7 +374,7 @@ const char *en_chord_name(const int *pcs, int n, char *buf)
 }
 
 /* ------------------------------------------------------------ commands --- */
-enum { C_SET, C_POOL, C_PLAY, C_NEXT, C_FREEZE, C_SEED, C_PANIC, C_CLOCK, C_REGROW, C_ENDR, C_BELL };
+enum { C_SET, C_POOL, C_PLAY, C_NEXT, C_FREEZE, C_SEED, C_PANIC, C_CLOCK, C_REGROW, C_ENDR, C_BELL, C_LREC, C_LCLR };
 #define QN 64u
 static uint32_t q[QN];
 static volatile uint32_t q_w, q_r;
@@ -387,6 +398,8 @@ void en_clock(int msg) { post(C_CLOCK, msg, 0); }
 void en_regrow(void) { post(C_REGROW, 0, 0); }
 void en_end_round(void) { post(C_ENDR, 0, 0); }
 void en_bell(int note, int vel) { post(C_BELL, note, vel); }
+void en_lrec_rec(void) { post(C_LREC, 0, 0); }
+void en_lrec_clear(void) { post(C_LCLR, 0, 0); }
 
 /* -------------------------------------------------------------- state --- */
 volatile uint8_t en_playing, en_frozen, en_ext;
@@ -394,6 +407,9 @@ volatile uint8_t en_chord[EN_NPAD], en_chord_root, en_chord_n;
 volatile float en_drift, en_pad_level, en_bass_level;
 volatile uint8_t en_loop_pos[EN_NLOOP];
 volatile int8_t en_loop_note[EN_NLOOP][EN_LOOP_MAX];
+en_lrec_t en_lrec;
+volatile uint8_t en_lr_state;
+volatile uint16_t en_lr_pos, en_lr_len = 192;
 volatile float en_loop_glow[EN_NLOOP];
 volatile uint8_t en_drum_pos[EN_NDRUM];
 volatile uint32_t en_drum_pat[EN_NDRUM];
@@ -950,7 +966,7 @@ static void bell_ring(int l, int slot)
 {
     int n = bell_note(l, loop_note[l][slot]);
     float vel = (float)loop_vel[l][slot] * 0.01f;
-    int32_t wait = irand(2600);                 /* a human hand: up to 60 ms late */
+    int32_t wait = irand(dance ? 400 : 2600);   /* a human hand: up to 60 ms late (in a groove, 9) */
     bell_voice(l, n, vel, wait);
     if (n + 12 <= 103 && frand() < 0.08f + 0.12f * fm_maxf(arcm, 0.0f))
         bell_voice(l, n + 12, vel * 0.4f, wait + 300 + irand(2000));   /* now and then, its octave */
@@ -1068,6 +1084,7 @@ static void drums_wait_step(int32_t k)          /* k samples went by: hits whose
 
 /* the grid: one call a sixteenth (MIDI clock: 6 ticks) */
 static uint32_t sixteenth;
+static int lr_garden_rests(void);
 static void tick(void)
 {
     int d, l;
@@ -1097,10 +1114,11 @@ static void tick(void)
         if (++drum_pos[d] >= EN_DRUM_N[d])
             drum_pos[d] = 0;
     }
-    if ((sixteenth & 3u) == 0u) {               /* the loops step in quarter notes */
+    if ((sixteenth & (dance ? 1u : 3u)) == 0u) {   /* the loops step in quarter notes (the track's at the dance paces) */
+        const int under = lr_garden_rests();
         for (l = 0; l < EN_NLOOP; l++) {
             int s = loop_pos[l];
-            if (loop_note[l][s] >= 0 && !loop_rest[l])
+            if (loop_note[l][s] >= 0 && !loop_rest[l] && !under)
                 bell_ring(l, s);
             en_loop_pos[l] = (uint8_t)s;
             if (++loop_pos[l] >= EN_LOOP_LEN[l]) {
@@ -1436,6 +1454,17 @@ static void apply(int p, int v)
         break;
     case P_PACE:                                 /* the breath tempo from the pace, and the groove */
         par[P_TEMPO] = (int16_t)en_pace_breath(v);
+        if ((v >= 8) != dance || !lens_set) {   /* the garden loops: by the bar at the dance paces */
+            int l;
+            lens_set = 1;
+            for (l = 0; l < EN_NLOOP; l++) {
+                EN_LOOP_LEN[l] = v >= 8 ? LOOP_LEN_DANCE[l] : LOOP_LEN_AMB[l];
+                if (loop_pos[l] >= EN_LOOP_LEN[l])
+                    loop_pos[l] = 0;
+                if (loop_count(l) == 0)
+                    loop_regrow(l);
+            }
+        }
         dance = v >= 8;
         tempo_set();
         echo_time();
@@ -1553,10 +1582,108 @@ void en_init(void)
     pl_decay = pl_decay_t;
 }
 
+/* ------------------------------------------------------- the recorded loop --- */
+/* REC on the Loop page arms it; it records from the next bar for its length, then plays what was played, exactly
+ * (snapped to sixteenths of the track, or free). REC while it plays: one more pass, added (overdub); REC while
+ * recording: done. Positions count clock pulses from PLAY, a bar (4 beats of the track) every 48 */
+static uint32_t lp_pulse;                       /* pulses since PLAY: the next one's index */
+static uint32_t lr_end;                         /* the pulse the recording stops at */
+static uint32_t lr_hold[EN_LREC_MAX];           /* a note just recorded: not played back before this pulse */
+
+static uint32_t lr_len(void) { return 48u << par[P_LLEN]; }
+static int lr_garden_rests(void)
+{
+    return dance && !par[P_LWITH] && (en_lrec.n > 0 || en_lr_state == EN_LR_ARMED || en_lr_state == EN_LR_REC);
+}
+
+void en_lrec_load(const en_lrec_t *src)
+{
+    uint32_t i, k = 0;
+    for (i = 0; i < src->n && i < EN_LREC_MAX; i++)
+        if (src->ev[i].note <= 127 && src->ev[i].vel >= 1 && src->ev[i].vel <= 127 && src->ev[i].t < 48u * 8u * 8u)
+            en_lrec.ev[k++] = src->ev[i];
+    en_lrec.n = (uint16_t)k;
+    en_lr_state = k ? EN_LR_PLAY : EN_LR_EMPTY;
+}
+
+static void lr_cmd_rec(void)
+{
+    switch (en_lr_state) {
+    case EN_LR_EMPTY: en_lr_state = EN_LR_ARMED; break;
+    case EN_LR_ARMED: en_lr_state = en_lrec.n ? EN_LR_PLAY : EN_LR_EMPTY; break;
+    case EN_LR_REC: case EN_LR_DUB: en_lr_state = en_lrec.n ? EN_LR_PLAY : EN_LR_EMPTY; break;
+    case EN_LR_PLAY:
+        en_lr_state = EN_LR_DUB;                 /* a pass from here */
+        lr_end = lp_pulse + lr_len();
+        break;
+    }
+}
+
+static void lr_record(int note, int vel)        /* a bell played while recording (or just before it starts) */
+{
+    const uint32_t L8 = lr_len() * 8u;
+    const float pl = step_len * (1.0f / 6.0f);
+    float frac = en_ext || pl <= 0.0f ? 0.0f : 1.0f - fm_clampf(pulse_left / pl, 0.0f, 1.0f);
+    uint32_t at = lp_pulse ? (lp_pulse - 1u) * 8u + (uint32_t)(frac * 8.0f) : 0u, t, i;
+    if (en_lr_state == EN_LR_ARMED) {           /* a sixteenth before the bar: the loop's first note */
+        const uint32_t bar = (lp_pulse + 47u) / 48u * 48u;
+        if (bar * 8u - at > 24u || !en_playing)
+            return;
+        at = bar * 8u;
+    } else if (en_lr_state != EN_LR_REC && en_lr_state != EN_LR_DUB) {
+        return;
+    }
+    t = at % L8;
+    if (par[P_LSNAP])
+        t = (t + 12u) / 24u * 24u % L8;          /* the track's sixteenth: 3 pulses */
+    for (i = 0; i < en_lrec.n; i++)             /* the same note on the same spot: the newer */
+        if (en_lrec.ev[i].t == t && en_lrec.ev[i].note == note)
+            break;
+    if (i == en_lrec.n) {
+        if (en_lrec.n >= EN_LREC_MAX)
+            return;
+        en_lrec.n++;
+    }
+    en_lrec.ev[i].t = (uint16_t)t;
+    en_lrec.ev[i].note = (uint8_t)note;
+    en_lrec.ev[i].vel = (uint8_t)vel;
+    lr_hold[i] = lp_pulse + 4u;                 /* heard now: not again this pass */
+}
+
+static void lr_pulse(void)                      /* each pulse: start, stop, and play the loop's notes in it */
+{
+    const uint32_t L = lr_len(), p = lp_pulse, pos = p % L;
+    const float pl = step_len * (1.0f / 6.0f);
+    uint32_t i;
+    en_lr_len = (uint16_t)L;
+    en_lr_pos = (uint16_t)pos;
+    if (!dance)
+        return;
+    if (en_lr_state == EN_LR_ARMED && p % 48u == 0u) {
+        en_lr_state = EN_LR_REC;
+        lr_end = p + L;
+    }
+    if ((en_lr_state == EN_LR_REC || en_lr_state == EN_LR_DUB) && p >= lr_end)
+        en_lr_state = en_lrec.n ? EN_LR_PLAY : EN_LR_EMPTY;
+    if (!en_lrec.n || en_lr_state == EN_LR_ARMED)
+        return;
+    for (i = 0; i < en_lrec.n; i++) {
+        const en_lnote_t *e = &en_lrec.ev[i];
+        if (e->t >= pos * 8u && e->t < pos * 8u + 8u && p >= lr_hold[i]) {
+            bell_played = 1;
+            bell_voice(e->note % EN_NLOOP, e->note, 0.25f + 0.75f * (float)e->vel * (1.0f / 127.0f),
+                       en_ext ? 0 : (int32_t)((float)(e->t - pos * 8u) * 0.125f * pl));
+            bell_played = 0;
+        }
+    }
+}
+
 /* ------------------------------------------------------------ transport --- */
 static void clock_pulse(void)
 {
     bg_pulses++;
+    lr_pulse();
+    lp_pulse++;
     if (pulse == 0)
         tick();
     if (!en_ext)
@@ -1571,6 +1698,7 @@ static void play_start(int from_top)
     if (from_top) {
         pulse = 0;
         sixteenth = 0;
+        lp_pulse = 0;
         bg_pulses = 0;
         bg_count = -1;
         bg_origin = 0.0f;
@@ -1662,7 +1790,14 @@ static void drain(void)
         case C_PANIC: quiet(); break;
         case C_REGROW: regrow(); break;
         case C_ENDR: gr_end = 1; break;
+        case C_LREC: lr_cmd_rec(); break;
+        case C_LCLR:
+            en_lrec.n = 0;
+            en_lr_state = EN_LR_EMPTY;
+            break;
         case C_BELL:                             /* played: its loop's shade by the note, so they spread */
+            if (dance)
+                lr_record(a, b);
             bell_played = 1;
             bell_voice(a % EN_NLOOP, a, 0.25f + 0.75f * (float)b * (1.0f / 127.0f), 0);
             bell_played = 0;
@@ -2516,7 +2651,8 @@ static void control(uint32_t n)                 /* once a chunk: the slow things
     pl_decay += ((en_frozen ? 0.9995f : pl_decay_t) - pl_decay) * 0.002f;
     pl_dd2 = fm_clampf(pl_decay + 0.15f, 0.25f, 0.5f);
     rev_in_gain += ((en_frozen ? 0.0f : 1.0f) - rev_in_gain) * 0.01f;
-    if (en_playing && !en_frozen && !change_pending) {
+    if (en_playing && !en_frozen && !change_pending && !dance) {   /* the dance paces: no drift; the chords move
+                                                                     * between rounds (Journey's Rounds) or by hand */
         drift_left -= (float)n;
         if (!fifth_done && drift_left < 0.5f * drift_total) {
             fifth_done = 1;                      /* halfway: the bass may lean on the fifth */

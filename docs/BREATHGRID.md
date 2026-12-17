@@ -196,6 +196,25 @@ Script commands added in `app/host.c`: `par N V` (set parameter N to V) and `bre
 - **Focus** replaces Air on the Breathing page (same parameter slot, so saves keep).
 - **SELECT order**: Breath, Breathing, Binaural, Pad, Bells, Bass, Pulse, Space, Journey, Tide, Garden, Setup.
 
+## Groove mode, part 1 (December 17)
+
+At the dance paces (Pace 90 and up):
+
+- **Drift stays still**: no chord change on a timer. Chords move between rounds as Journey's Rounds says (Same: never),
+  or by hand (EDIT).
+- **The garden's bell loops line up with the bar**: 2 and 4 bars long (8, 16, 16, 8 steps of a beat) instead of the
+  ambient primes (13, 17, 23, 29 steps), stepping on the track's beat, and a hand's lateness down to 9 ms.
+- **The Loop page** (ARP again, or SELECT after Bells): Level (the bells'), Length (1, 2, 4, 8 bars; default 4),
+  Snap (Free, or the track's sixteenths; default 1/16), Garden (Rest: the garden's bells rest while there's a loop;
+  Play: both). REC arms it and recording starts on the next bar (a note up to a sixteenth early is the loop's first);
+  after its length it plays back exactly. REC while it plays overdubs one pass; REC while recording ends it. REC held
+  1.2 s clears it. Up to 256 notes, kept to an eighth of a clock pulse.
+- **Saved with SAVE** (and the rest-time autosave) in the project, so an M-Flasher backup keeps it. A project from
+  before (53 settings) carries over with its settings; the three loop settings start at their defaults.
+
+Not yet (planned): two instrument lists by pace with a new Piano and E.Piano, Organ, Pluck, Stab, Handpan, Flute; dry
+drums and bass at the dance paces; per-instrument effects.
+
 ## Not yet
 
 - The drone and binaural layer, RISE phases, mood and energy: milestone 3.

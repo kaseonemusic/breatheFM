@@ -40,6 +40,7 @@ typedef struct {
     uint8_t rsv0[2];
     slot_t slot[NPIECES];                /* every piece as it was left (Tune and MIDI out are global) */
     uint8_t rsv[16];                     /* room to grow */
+    en_lrec_t loop;                      /* BreatheFM: the recorded loop (a save without one gives none) */
 } project_t;
 
 extern project_t proj;

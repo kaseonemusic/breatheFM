@@ -1,0 +1,62 @@
+# the recorded loop (the dance paces): ARP twice is the Loop page; REC arms it, it records from the next bar for its
+# length, then plays back what was played; REC again overdubs a pass; held, it clears. Saved with SAVE, back at boot.
+# And at the dance paces Drift doesn't move the chords
+wait 300
+par 50 12                # Pace 120
+par 51 0
+par 53 0                 # Loop length: 1 bar (2 s at 120)
+par 6 0                  # Drift: its shortest (20 s)
+tap PLAY
+tap ARP
+tap ARP
+wait 100
+expect view 12
+expect chordroot 2
+tap REC
+wait 50
+expect lrstate 1
+wait 2100
+expect lrstate 2
+tapkey 0 100
+wait 500
+tapkey 2 100
+wait 500
+tapkey 4 100
+wait 1300
+expect lrstate 3
+expect lrnotes 3
+expect dirty 1
+out
+wait 2100
+expect_out USB 91 41 5C
+expect_out USB 91 43 5C
+expect_out USB 91 45 5C
+tap REC                  # overdub a pass
+wait 50
+expect lrstate 4
+tapkey 7 100
+wait 2200
+expect lrstate 3
+expect lrnotes 4
+tap SAVE
+reboot
+wait 300
+expect lrnotes 4
+expect lrstate 3
+expect par53 0
+tap ARP
+tap ARP
+wait 100
+expect view 12
+press REC                # held on the Loop page: cleared
+wait 1400
+release REC
+wait 50
+expect lrnotes 0
+expect lrstate 0
+tap PLAY
+tap PLAY                 # the chord stays at the dance paces: Drift (20 s) doesn't move it in a minute
+wait 100
+expect chordroot 2
+wait 60000
+expect chordroot 2

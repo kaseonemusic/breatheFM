@@ -43,7 +43,7 @@ enum { MODE_IONIAN, MODE_DORIAN, MODE_PHRYGIAN, MODE_LYDIAN, MODE_MIXOLYDIAN, MO
 extern const char *const EN_MODE_NAME[EN_NMODES];
 extern const uint16_t EN_MODE_POOL[EN_NMODES];
 extern const char *const EN_NOTE_NAME[12];
-extern const uint8_t EN_LOOP_LEN[EN_NLOOP];
+extern uint8_t EN_LOOP_LEN[EN_NLOOP];          /* the garden loops' lengths: steps (shorter, by the bar, at the dance paces) */
 extern const uint8_t EN_DRUM_N[EN_NDRUM];
 
 /* parameters: value ranges in en_param_info() */
@@ -69,6 +69,8 @@ enum {
     P_BINST,                                          /* the bells' instrument: Bell, Piano, Kalimba, Marimba, Glass */
     P_PACE, P_PUMP, P_EVERY,                          /* Pace (a list: the breath tempo, and 90..144 its dance double); Pump
                                                        * (the breath ducked on each beat); Endless: morph every so many rounds */
+    P_LLEN, P_LSNAP, P_LWITH,                         /* the recorded loop (the dance paces): its length (1, 2, 4, 8 bars), snap
+                                                       * (free or sixteenths), and whether the garden's bells play with it */
     P_NPARAMS
 };
 typedef struct {
@@ -89,6 +91,26 @@ void en_seed(uint32_t s);                      /* stir some entropy into the gen
 void en_panic(void);                           /* everything quiet, now */
 void en_regrow(void);                          /* a new piece: fresh loops, the home chord */
 void en_bell(int note, int vel);                /* a bell, played (MIDI note, velocity 1..127): the Bells page's keys */
+
+/* the recorded loop (BreatheFM, the dance paces): what's played on the Loop page, kept and played back exactly, a bar
+ * of 4 beats being 48 clock pulses; t in eighths of a pulse from the loop's top. The engine owns it; the project
+ * keeps a copy (saved with SAVE, given back at boot) */
+#define EN_LREC_MAX 256
+typedef struct {
+    uint16_t t;
+    uint8_t note, vel;
+} en_lnote_t;
+typedef struct {
+    uint16_t n, rsv;
+    en_lnote_t ev[EN_LREC_MAX];
+} en_lrec_t;
+enum { EN_LR_EMPTY, EN_LR_ARMED, EN_LR_REC, EN_LR_PLAY, EN_LR_DUB };
+extern en_lrec_t en_lrec;
+void en_lrec_rec(void);                         /* REC on the Loop page: arm, finish, or overdub a pass */
+void en_lrec_clear(void);
+void en_lrec_load(const en_lrec_t *src);        /* boot: the saved loop (call before playing) */
+extern volatile uint8_t en_lr_state;            /* (UI) EN_LR_* */
+extern volatile uint16_t en_lr_pos, en_lr_len;  /* (UI) where the loop is, its length: pulses */
 void en_end_round(void);                       /* end the breathing round at the bottom of this breath: a session
                                                 * goes to its release; otherwise in, a pause, a long out, the break */
 /* MIDI clock in (as FoMni): ticks drive the 1/16 grid (6 a step) while they keep coming */

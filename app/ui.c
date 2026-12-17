@@ -20,17 +20,18 @@
  * second press goes to the other (HOME: Breath, Garden; ENV: Pad, Breathing; GLO: Setup, Tide). SELECT steps
  * through them in VIEW_ORDER */
 enum { V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SETUP, V_BREATH, V_BPAD, V_TIDE, V_JOURNEY, V_BIN,
-       NVIEWS };
+       V_LOOP, NVIEWS };
 static const char *const VIEW_NAME[NVIEWS] = {"Garden", "Pad", "Bells", "Bass", "Pulse", "Space", "Setup",
-                                              "Breath", "Breathing", "Tide", "Journey", "Binaural"};
+                                              "Breath", "Breathing", "Tide", "Journey", "Binaural", "Loop"};
 static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_ENV, B_ARP, B_LFO, B_SEQ, B_FX, B_GLO, B_HOME, B_ENV, B_GLO,
-                                         B_ARP, B_FX};
+                                         B_ARP, B_FX, B_ARP};
 /* SELECT's order: what's played first (the breath, its sound, binaural, the instruments), then what's set (the
  * space, the journey, the tide, the garden, setup) */
-static const uint8_t VIEW_ORDER[NVIEWS] = {V_BREATH, V_BPAD, V_BIN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE,
-                                           V_JOURNEY, V_TIDE, V_GARDEN, V_SETUP};
-static const uint8_t VIEW_FIRST[NVIEWS] = {0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0};   /* 1: its button's first page (else its second) */
-#define BREATH_VIEW(v) ((v) >= V_BREATH)
+static const uint8_t VIEW_ORDER[NVIEWS] = {V_BREATH, V_BPAD, V_BIN, V_PAD, V_BELLS, V_LOOP, V_BASS, V_PULSE,
+                                           V_SPACE, V_JOURNEY, V_TIDE, V_GARDEN, V_SETUP};
+static const uint8_t VIEW_FIRST[NVIEWS] = {0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0};   /* 1: its button's first page (else its second) */
+#define BREATH_VIEW(v) ((v) >= V_BREATH && (v) != V_LOOP)
+#define UI_DANCE() (proj.par[P_PACE] >= 8)      /* the dance paces: the Loop page is there (ARP again, and SELECT) */
 static int view_pos(int v)                     /* where a page is in VIEW_ORDER */
 {
     int i;
@@ -54,6 +55,7 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {P_BLFO, P_BLDEPTH, P_PUMP, P_CLKDIV},
     {P_MOOD, P_RCHANGE, P_MORPH, P_BSHAPE},
     {P_BINLVL, P_BINCAR, P_BINSTATE, P_BINMOVE},
+    {P_BELLS, P_LLEN, P_LSNAP, P_LWITH},
 };
 static const char *const KNOB_LABEL[NVIEWS][4] = {
     {"Pace", "Evolve", "Motion", "Drift"},
@@ -68,6 +70,7 @@ static const char *const KNOB_LABEL[NVIEWS][4] = {
     {"Tide", "Depth", "Pump", "Clock in"},
     {"Mood", "Rounds", "Morph", "Shape"},
     {"Level", "Carrier", "State", "Movement"},
+    {"Level", "Length", "Snap", "Garden"},
 };
 /* the Breath page with a session running: the session's own knobs (no pattern or round of its own) */
 static const uint8_t SESSION_KNOB[4] = {P_SESSION, P_MOOD, P_BINLVL, P_BINSTATE};
@@ -522,6 +525,8 @@ static void button(int b)
             else
                 other = v;
         }
+    if (b == B_ARP)                              /* ARP again: the Loop at the dance paces, else the Journey */
+        other = UI_DANCE() ? V_LOOP : V_JOURNEY;
     if (first >= 0) {
         set_view(ui.view == first && other >= 0 && other != first ? other : first);
         return;
@@ -544,6 +549,16 @@ static void button(int b)
         }
         break;
     case B_REC:
+        if (ui.view == V_LOOP) {                 /* the Loop page: record (from the next bar), finish, or overdub */
+            if (!UI_DANCE()) {
+                say("THE LOOP", "AT THE DANCE PACES");
+                break;
+            }
+            en_lrec_rec();
+            say("LOOP", en_lr_state == EN_LR_EMPTY ? "FROM THE NEXT BAR" : en_lr_state == EN_LR_PLAY ? "OVERDUB A PASS" :
+                         en_lr_state == EN_LR_ARMED ? "NOT ARMED" : "DONE");
+            break;
+        }
         if (en_bg_kind == BG_ROUND || en_bg_kind == BG_DROPIN) {   /* breathing: end the round, on the breath */
             en_end_round();
             say("END ROUND", "ON THE BREATH");
@@ -582,7 +597,7 @@ static void midi_in(void)
         if (st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu)
             en_clock(st == 0xF8u ? EN_CLK_TICK : st == 0xFAu ? EN_CLK_START : st == 0xFBu ? EN_CLK_CONTINUE : EN_CLK_STOP);
         else if (st == 0x90u && v) {
-            if (ui.view == V_BELLS)              /* the Bells page: a MIDI keyboard plays the bells */
+            if (ui.view == V_BELLS || ui.view == V_LOOP)   /* the Bells and Loop pages: a MIDI keyboard plays the bells */
                 en_bell((int)n, (int)v);
             else
                 toggle_note((int)(n % 12u));
@@ -595,6 +610,7 @@ static void midi_in(void)
  * its press, and SEL has no job here: neither has a card. */
 #define HELP_HOLD 900u
 #define RESET_HOLD 1500u
+#define LOOP_CLEAR_HOLD 1200u
 static void help_tick(uint32_t btn, uint32_t keys)
 {
     uint32_t now = plat_ms();
@@ -608,7 +624,8 @@ static void help_tick(uint32_t btn, uint32_t keys)
     if (!btn || (btn & (btn - 1u)) || keys)
         return;
     for (i = 0; i < NB; i++)
-        if (btn == 1u << i && i != B_PLAY && i != B_SEL && !(ui.btn_used & btn) && now - ui.down_t[i] >= HELP_HOLD &&
+        if (btn == 1u << i && i != B_PLAY && i != B_SEL && !(i == B_REC && ui.view == V_LOOP) &&
+            !(ui.btn_used & btn) && now - ui.down_t[i] >= HELP_HOLD &&
             (int32_t)(ui.turn_t - ui.down_t[i]) <= 0) {
             ui.help = (uint8_t)(i + 1);
             ui.btn_used |= btn;                  /* its release now does nothing */
@@ -640,7 +657,7 @@ static void input(void)
     ui.keys = keys;
     for (i = 0; i < NKEYS; i++)
         if ((ch & keys) >> i & 1u) {
-            if (ui.view == V_BELLS)              /* the Bells page: the keys play the bells (F4 up, with Octave) */
+            if (ui.view == V_BELLS || ui.view == V_LOOP)   /* the Bells and Loop pages: the keys play the bells (F4 up) */
                 en_bell((int)(65u + i) + 12 * proj.par[P_BOCT], 100);
             else
                 toggle_note((int)((5u + i) % 12u));   /* key 0 is F3 */
@@ -662,6 +679,8 @@ static void input(void)
             }
         } else {
             int v = view_pos(ui.view) + (e > 0 ? 1 : -1);
+            if (v >= 0 && v < NVIEWS && VIEW_ORDER[v] == V_LOOP && !UI_DANCE())
+                v += e > 0 ? 1 : -1;             /* the Loop page only at the dance paces */
             if (v >= 0 && v < NVIEWS)
                 set_view(VIEW_ORDER[v]);
         }
@@ -674,6 +693,22 @@ static void input(void)
     if ((e = plat_enc(EN_PRESET)) != 0) {
         set_piece(proj.piece + (e > 0 ? 1 : -1));
         ui.turn_t = plat_ms();
+    }
+    if ((btn >> B_REC & 1u) && ui.view == V_LOOP && !(ui.btn_used >> B_REC & 1u) &&
+        plat_ms() - ui.down_t[B_REC] > LOOP_CLEAR_HOLD) {
+        ui.btn_used |= 1u << B_REC;              /* held on the Loop page: the loop cleared (its release does nothing) */
+        en_lrec_clear();
+        say("LOOP", "CLEARED");
+        mark_dirty();
+    }
+    {                                            /* a recording finished: the project has a new loop to save */
+        static uint8_t was;
+        const uint8_t st = en_lr_state;
+        if ((was == EN_LR_REC || was == EN_LR_DUB) && st == EN_LR_PLAY) {
+            say("LOOP", "PLAYING");
+            mark_dirty();
+        }
+        was = st;
     }
     if ((btn >> B_SAVE & 1u) && !ui.reset_done && plat_ms() - ui.down_t[B_SAVE] > RESET_HOLD) {
         ui.reset_done = 1;                     /* held: the piece back to its recipe (not saved) */
@@ -1089,13 +1124,23 @@ static int help_lines(int b, const char *l[HELP_LINES])
     switch (b) {
     case B_HOME: L("BREATH: SESSION, PATTERN,"); L(" ROUND, BREAK (A SESSION: MOOD,"); L(" BINAURAL, STATE). AGAIN: GARDEN"); L("+ SELECT: TEMPO"); break;
     case B_ENV: L("THE PAD: LEVEL, SWELL,"); L(" BRIGHT, COLOUR"); L("AGAIN: BREATHING"); break;
-    case B_ARP: L("THE BELLS: THE KEYS PLAY THEM"); L(" LEVEL, DENSITY, TONE, SOUND"); L("AGAIN: THE JOURNEY: MOOD,"); L(" ROUNDS, MORPH, SHAPE"); break;
+    case B_ARP:
+        L("THE BELLS: THE KEYS PLAY THEM");
+        L(" LEVEL, DENSITY, TONE, SOUND");
+        if (UI_DANCE()) {
+            L("AGAIN: THE LOOP: LEVEL,");
+            L(" LENGTH, SNAP, GARDEN");
+        } else {
+            L("AGAIN: THE JOURNEY: MOOD,");
+            L(" ROUNDS, MORPH, SHAPE");
+        }
+        break;
     case B_LFO: L("THE BASS"); L("LEVEL, OCTAVE, GLIDE, FIFTH"); break;
     case B_SEQ: L("THE PULSE"); L("LEVEL, HITS, SWING, HATS"); break;
     case B_FX: L("THE SPACE: ECHO, ECHO TIME,"); L(" REVERB, SIZE"); L("AGAIN: BINAURAL"); break;
     case B_GLO: L("SETUP: ROOT, TUNE,"); L(" MIDI OUT, LIGHTS"); L("AGAIN: THE TIDE"); break;
     case B_EDIT: L("THE NEXT CHORD,"); L("ON THE NEXT BAR"); break;
-    case B_REC: L("IN A ROUND: ENDS IT"); L(" IN, A PAUSE, A LONG OUT"); L("ELSE FREEZE: THE CHORD HOLDS"); break;
+    case B_REC: L("IN A ROUND: ENDS IT"); L(" IN, A PAUSE, A LONG OUT"); L("ELSE FREEZE: THE CHORD HOLDS"); L("LOOP PAGE: RECORD, HOLD: CLEAR"); break;
     case B_OCTDN: L("THE BELLS AN OCTAVE DOWN"); L("WITH OCT+, 5 S: UPDATE MODE"); break;
     case B_OCTUP: L("THE BELLS AN OCTAVE UP"); L("WITH OCT-, 5 S: UPDATE MODE"); break;
     case B_SAVE: L("SAVES ALL EIGHT PIECES"); L("KEEP HOLDING: THE PIECE"); L(" BACK TO ITS RECIPE"); break;
@@ -1288,6 +1333,58 @@ static void draw_breath(void)
     }
 }
 
+/* the Loop page: its bars across, a dot a note (higher up for a higher note), the place it's playing, and what it's
+ * doing */
+static void draw_loop(void)
+{
+    const uint32_t L = en_lr_len ? en_lr_len : 192u, st = en_lr_state, bars = L / 48u;
+    const int32_t x0 = 12, w = 216, y0 = 34, h = 84;
+    static const char *const ST[5] = {"EMPTY", "ARMED", "RECORDING", "PLAYING", "OVERDUB"};
+    uint32_t i;
+    const uint16_t acc = st == EN_LR_REC || st == EN_LR_DUB || st == EN_LR_ARMED ? K_ACC : K_BELL;
+    cv_text(x0, 6, &FONT_S, ST[st < 5u ? st : 0], st == EN_LR_PLAY || st == EN_LR_EMPTY ? K_TEXT : K_ACC);
+    if (!UI_DANCE())
+        cv_text(x0, 22, &FONT_XS, "SET A DANCE PACE (90+) TO LOOP", K_DIM);
+    else if (st == EN_LR_EMPTY)
+        cv_text(x0, 22, &FONT_XS, "REC: RECORD FROM THE NEXT BAR", K_DIM);
+    else if (st == EN_LR_PLAY)
+        cv_text(x0, 22, &FONT_XS, "REC: OVERDUB  HOLD REC: CLEAR", K_DIM);
+    cv_round(x0, y0, w, h, 6, K_PANEL);
+    for (i = 0; i <= bars * 4u; i++) {           /* the beats, the bars brighter */
+        const int32_t x = x0 + (int32_t)((uint32_t)w * i / (bars * 4u));
+        cv_rect(x, y0 + (i % 4u ? 30 : 4), 1, i % 4u ? h - 60 : h - 8, i % 4u ? K_LINE : K_DIM);
+    }
+    for (i = 0; i < en_lrec.n; i++) {
+        const en_lnote_t *e = &en_lrec.ev[i];
+        if (e->t < L * 8u) {
+            const int32_t x = x0 + 3 + (int32_t)((uint32_t)(w - 6) * e->t / (L * 8u)),
+                          y = y0 + h - 8 - (int32_t)(fm_clampf((float)(e->note - 48) / 48.0f, 0.0f, 1.0f) * (float)(h - 16));
+            cv_disc(x, y, 3, K_BELL);
+        }
+    }
+    if (st != EN_LR_EMPTY && en_playing)
+        cv_rect(x0 + (int32_t)((uint32_t)w * en_lr_pos / L), y0, 2, h, acc);
+    {
+        char t[24], *p = t;
+        const char *len = bars == 1u ? "1 BAR" : bars == 2u ? "2 BARS" : bars == 4u ? "4 BARS" : "8 BARS";
+        while (*len)
+            *p++ = *len++;
+        *p++ = ' ';
+        *p++ = ' ';
+        itoa_u(en_lrec.n, p);
+        while (*p)
+            p++;
+        *p++ = ' ';
+        *p++ = 'N';
+        *p++ = 'O';
+        *p++ = 'T';
+        *p++ = 'E';
+        *p++ = 'S';
+        *p = 0;
+        cv_text(x0, y0 + h + 6, &FONT_XS, t, K_DIM);
+    }
+}
+
 static void draw_main(void)
 {
     uint32_t h = hash(2166136261u, pool_abs() | (uint32_t)proj.par[P_ROOT] << 12 | (uint32_t)en_frozen << 16 | proj.piece << 24 |
@@ -1309,6 +1406,17 @@ static void draw_main(void)
         ui.sig[1] = h;
         cv_begin(240, MAIN_H, K_BG);
         draw_breath();
+        cv_blit(0, MAIN_Y);
+        return;
+    }
+    if (ui.view == V_LOOP && !ui.help) {
+        h = hash(hash(0x4C4F4F50u, (uint32_t)en_lr_pos | (uint32_t)en_lr_state << 16 | (uint32_t)en_lrec.n << 20),
+                 (uint32_t)en_lr_len | (uint32_t)en_playing << 16 | (uint32_t)proj.par[P_PACE] << 20);
+        if (h == ui.sig[1])
+            return;
+        ui.sig[1] = h;
+        cv_begin(240, MAIN_H, K_BG);
+        draw_loop();
         cv_blit(0, MAIN_Y);
         return;
     }

@@ -1,0 +1,14 @@
+# a project saved by BreatheFM before the recorded loop (53 settings) loads with its settings kept; the loop's three
+# at their defaults, and no loop
+wait 300
+par 34 40                # Breath level
+par 18 60
+storev53 12
+reboot
+wait 300
+expect par50 12
+expect par34 40
+expect par53 2
+expect par54 1
+expect par55 0
+expect lrnotes 0
