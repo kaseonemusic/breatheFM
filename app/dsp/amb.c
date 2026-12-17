@@ -662,6 +662,7 @@ static float bass_vol, glide_k = 1.0f / (0.25f * EN_SR);      /* glide_k: 1 / th
 #define NBELL 6
 typedef struct {
     float cph, mph, cinc, minc, amp, adec, idx, idec, att, gl, gr;
+    float bph, binc, bamp, bdec;                /* BreatheFM: the body, a second partial (hum, unison string, ...) */
     int32_t wait;
     uint8_t on, note, loop, played;             /* played: from the keys (its own level, not Bells') */
 } bell_t;
@@ -878,6 +879,19 @@ static const inst_t INST[5] = {
     {3.5f, 0.9f, 1.4f, 1.3f, 1.8f},             /* Glass: inharmonic, shimmering, long */
 };
 
+/* each instrument's body (BreatheFM): a second partial beside the FM pair, at a ratio to the note, a few tenths of a
+ * hertz off it so the two beat slowly as real ones do, at a level, fading at its own rate (x the note's ring) */
+typedef struct {
+    float ratio, detune_hz, level, ring;
+} body_t;
+static const body_t BODY[5] = {
+    {0.5f, 0.35f, 0.32f, 1.7f},                 /* Bell: the hum, an octave down, outlasting the strike */
+    {1.0f, 0.8f, 0.55f, 1.25f},                 /* Piano: the second string of the unison */
+    {1.0f, 0.3f, 0.3f, 0.8f},                   /* Kalimba: the tine's twin, a soft beat */
+    {4.0f, 0.0f, 0.22f, 0.12f},                 /* Marimba: the bar's tuned fourth harmonic, quick */
+    {2.0f, 0.6f, 0.3f, 1.2f},                   /* Glass: the octave, shimmering against it */
+};
+
 static int bell_played;                         /* the next bell_voice is played by hand */
 static void bell_voice(int l, int n, float vel, int32_t wait)
 {
@@ -915,6 +929,13 @@ static void bell_voice(int l, int n, float vel, int32_t wait)
         v->idx = in->idx * (0.6f + 0.8f * bt) * (0.6f + 0.4f * vel) * (1.0f / FM_TWO_PI);
         v->idec = fm_expf(-6.9f / (in->bright_s * (0.6f + 0.8f * bt) * EN_SR));
         v->amp = vel * in->gain;
+    }
+    {
+        const body_t *b = &BODY[par[P_BINST] < 5 ? par[P_BINST] : 0];
+        v->bph = 0.0f;
+        v->binc = (mtof((float)n) * b->ratio + b->detune_hz) * (1.0f / EN_SR);
+        v->bamp = v->amp * b->level;
+        v->bdec = fm_expf(-6.9f / (t60 * b->ring * EN_SR));
     }
     v->att = 0.0f;
     p = (LOOP_PAN[l] + 1.0f) * (FM_PI / 4.0f);
@@ -981,14 +1002,14 @@ static void drum_fire(int d, float vel)
         float f = mtof((float)(36 + chord_pcs[0]));
         v->note = DRUM_GM[0];
         if (dance) {                            /* the dance paces' kick: the root two octaves down (45..62 Hz), a
-                                                 * fast drop from five times it, a click, a firm short body */
+                                                 * rounded drop from three times it, a soft beater, a fuller body */
             f = mtof((float)(24 + chord_pcs[0]));
             if (f < 45.0f)
                 f *= 2.0f;
-            v->inc = f * 5.0f * (1.0f / EN_SR);
+            v->inc = f * 3.0f * (1.0f / EN_SR);
             v->inc_end = f * (1.0f / EN_SR);
-            v->adec = fm_expf(-6.9f / (0.3f * EN_SR));
-            v->idx = 0.5f * vel;                /* the click */
+            v->adec = fm_expf(-6.9f / (0.38f * EN_SR));
+            v->idx = 0.22f * vel;               /* the beater: softer than a click */
             v->att = 1.0f;                      /* no fade in: the beater */
             v->ph = 0.0f;
             break;
@@ -1662,6 +1683,25 @@ static float padl[BLK], padr[BLK];
 static float plp[4];
 
 static inline float bnoise(void);
+/* the pad's ensemble (BreatheFM): a stereo chorus after its low-pass, as a Juno's: the pad (in mono) through a short
+ * delay swept by two triangles half a cycle apart, one heard left and one right, beside the dry pad. Width and a slow
+ * shimmer, with no pitch you can hear move */
+#define CHO_N 1024                              /* 23 ms */
+static float cho_buf[CHO_N] EN_POOL;
+static uint32_t cho_w;
+static float cho_ph;
+static inline float cho_tap(float d)            /* d samples back, between two */
+{
+    float p = (float)cho_w - d;
+    int i;
+    float f;
+    if (p < 0.0f)
+        p += (float)CHO_N;
+    i = (int)p;
+    f = p - (float)i;
+    return cho_buf[i & (CHO_N - 1)] + (cho_buf[(i + 1) & (CHO_N - 1)] - cho_buf[i & (CHO_N - 1)]) * f;
+}
+
 static void pad_bus(uint32_t n)
 {
     const float fc = fm_clampf(700.0f * fm_exp2f(bright * 0.03f + 0.6f * arcm
@@ -1679,6 +1719,20 @@ static void pad_bus(uint32_t n)
         plp[3] += c * (plp[2] - plp[3]);
         l = plp[1];
         r = plp[3];
+        {                                       /* the ensemble */
+            float ta, tb, wa, wb;
+            cho_buf[cho_w] = 0.5f * (l + r);
+            cho_ph += 0.47f / EN_SR;            /* about two seconds a sweep */
+            if (cho_ph >= 1.0f)
+                cho_ph -= 1.0f;
+            ta = cho_ph < 0.5f ? 4.0f * cho_ph - 1.0f : 3.0f - 4.0f * cho_ph;
+            tb = -ta;
+            wa = cho_tap((7.5f + 2.2f * ta) * (EN_SR / 1000.0f));
+            wb = cho_tap((7.5f + 2.2f * tb) * (EN_SR / 1000.0f));
+            cho_w = (cho_w + 1u) & (CHO_N - 1u);
+            l = l * 0.78f + wa * 0.62f;
+            r = r * 0.78f + wb * 0.62f;
+        }
         {
             const float pg = pump_a + (pump_b - pump_a) * (float)j / (float)n;   /* Pump: the pad ducks on the beat */
             l *= pg;
@@ -1691,6 +1745,7 @@ static void pad_bus(uint32_t n)
     }
     for (j = 0; j < 4; j++)
         plp[j] = fm_flush(plp[j]);
+    cho_buf[(cho_w + CHO_N - 1u) & (CHO_N - 1u)] = fm_flush(cho_buf[(cho_w + CHO_N - 1u) & (CHO_N - 1u)]);
 }
 
 static void render_pad(uint32_t n)
@@ -1836,8 +1891,15 @@ static void render_bass(uint32_t n)
     }
     bass.note += (bass.target - bass.note) * fm_minf((float)n * glide_k, 1.0f);   /* Glide */
     inc = mtof(bass.note) * (1.0f / EN_SR);
+    const float bdrive = 1.3f + (bg_lv >= 0.0f ? 0.7f * fm_clampf(bg_lv, 0.0f, 1.0f) : 0.35f),
+                bnorm = 1.15f * (27.0f + 9.0f * bdrive * bdrive) / (bdrive * (27.0f + bdrive * bdrive));   /* the peak
+                                                                                                   * kept */
     for (j = 0; j < n; j++) {
         float x = sine(ph) * 0.75f + sine(ph * 0.5f + 0.25f) * 0.45f + sine(ph * 2.0f) * 0.12f;
+        {                                       /* warmth: soft saturation (tanh's Pade), more on the inhale */
+            const float y = fm_clampf(x * bdrive, -3.0f, 3.0f), y2 = y * y;
+            x = y * (27.0f + y2) / (27.0f + 9.0f * y2) * bnorm;
+        }
         ph += inc;
         if (ph >= 2.0f)                          /* two turns: the sub-octave's period */
             ph -= 2.0f;
@@ -1852,13 +1914,50 @@ static void render_bass(uint32_t n)
     en_bass_level = amp;
 }
 
+/* the bells' sympathetic strings (BreatheFM): two resonators tuned to the key's root and its fifth, two and three
+ * octaves up, that ring on whatever the bells play near them, as a sitar's or a piano's open strings do: a halo in the
+ * key, mostly into the room */
+static inline float svf_bp(const float *c, float *st, float x, float *lp);
+static float bring[BLK], sym_s[4], sym_c[2][4];
+static int sym_root = -1, sym_live;            /* sym_live: chunks since a bell last fed it, while it rings */
+static void render_sym(uint32_t n)
+{
+    uint32_t j;
+    if (bring[0] == 0.0f && bring[n - 1] == 0.0f && bring[n >> 1] == 0.0f) {
+        if (sym_live > 1000) {                  /* ~6 s quiet: rung out */
+            for (j = 0; j < 4; j++)
+                sym_s[j] = 0.0f;
+            return;
+        }
+        sym_live++;
+    } else {
+        sym_live = 0;
+    }
+    if (sym_root != par[P_ROOT]) {
+        const float f = mtof((float)(72 + par[P_ROOT]));
+        sym_root = par[P_ROOT];
+        svf_coefs(sym_c[0], f, 0.02f);           /* Q 50: a long, narrow ring */
+        svf_coefs(sym_c[1], f * 1.4983f, 0.025f);
+    }
+    for (j = 0; j < n; j++) {
+        float lp, a = svf_bp(sym_c[0], sym_s, bring[j], &lp) * 0.03f,      /* 1/k at the peak: brought back */
+              b = svf_bp(sym_c[1], sym_s + 2, bring[j], &lp) * 0.0375f;
+        mixl[j] += (a * 0.7f + b * 0.3f) * 0.3f;  /* the root a little left, the fifth a little right */
+        mixr[j] += (a * 0.3f + b * 0.7f) * 0.3f;
+        rsend[j] += (a + b) * 0.5f;
+        bring[j] = 0.0f;
+    }
+    for (j = 0; j < 4; j++)
+        sym_s[j] = fm_flush(sym_s[j]);
+}
+
 static void render_bells(uint32_t n)
 {
     int i;
     const float g = bell_vol * 0.62f * (1.0f - 0.4f * dark), arate = 0.0004f + 0.0056f * fm_minf(btone * 2.0f, 1.0f);
     for (i = 0; i < NBELL; i++) {
         bell_t *v = &bell[i];
-        float cph = v->cph, mph = v->mph, amp = v->amp, idx = v->idx, att = v->att;
+        float cph = v->cph, mph = v->mph, amp = v->amp, idx = v->idx, att = v->att, bph = v->bph, bamp = v->bamp;
         const float gv = v->played ? bell_vol * 0.42f : g;   /* a played bell: the Bells page's Level sets it too
                                                            * (not darkened in a break: it's played) */
         uint32_t j = 0;
@@ -1875,11 +1974,16 @@ static void render_bells(uint32_t n)
         for (; j < n; j++) {
             float m = sine(mph) * idx, x;
             float p = cph + m + 4.0f;            /* + 4 turns: positive for the table */
-            x = sine(p) * amp * att * gv;
+            x = (sine(p) * amp + sine(bph) * bamp) * att * gv;
             mixl[j] += x * v->gl;
             mixr[j] += x * v->gr;
             rsend[j] += x * 0.7f;
             esend[j] += x * 0.85f;
+            bring[j] += x;                       /* to the sympathetic strings */
+            bph += v->binc;
+            if (bph >= 1.0f)
+                bph -= 1.0f;
+            bamp *= v->bdec;
             cph += v->cinc;
             mph += v->minc;
             if (cph >= 1.0f)
@@ -1895,7 +1999,9 @@ static void render_bells(uint32_t n)
         v->amp = amp;
         v->idx = idx;
         v->att = att;
-        if (amp < 0.0008f) {
+        v->bph = bph;
+        v->bamp = bamp;
+        if (amp < 0.0008f && bamp < 0.0008f) {
             v->on = 0;
             midi(0x81, v->note, 0);
         }
@@ -1948,16 +2054,16 @@ static void render_drums(uint32_t n)
     if (v->on && (v->idx > 0.0f || dance)) {   /* the dance kick: tight, driven a little, with a click */
         float ph = v->ph, inc = v->inc, amp = v->amp, click = v->idx;
         for (j = 0; j < n; j++) {
-            float x = (fm_tanhf(1.8f * sine(ph)) * amp * 1.35f + bnoise() * click) * g;
+            float x = (fm_tanhf(1.3f * sine(ph)) * amp * 1.5f + bnoise() * click) * g;
             mixl[j] += x;
             mixr[j] += x;
             rsend[j] += x * 0.04f;
             ph += inc;
             if (ph >= 1.0f)
                 ph -= 1.0f;
-            inc += (v->inc_end - inc) * 0.0045f;  /* the drop: ~5 ms */
+            inc += (v->inc_end - inc) * 0.0017f;  /* the drop: ~13 ms, rounded */
             amp *= v->adec;
-            click *= 0.985f;                     /* ~1.5 ms */
+            click *= 0.975f;                     /* ~1 ms, and soft */
         }
         v->ph = ph;
         v->inc = inc;
@@ -2045,6 +2151,7 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
     render_pad(n);
     render_bass(n);
     render_bells(n);
+    render_sym(n);
     render_drums(n);
     render_breath(n);
     render_binaural(n);
