@@ -1687,7 +1687,7 @@ static inline float bnoise(void);
  * delay swept by two triangles half a cycle apart, one heard left and one right, beside the dry pad. Width and a slow
  * shimmer, with no pitch you can hear move */
 #define CHO_N 1024                              /* 23 ms */
-static float cho_buf[CHO_N] EN_POOL;
+static float cho_buf[CHO_N];                    /* 4 KB in RAM (the pool keeps its 8 KB headroom) */
 static uint32_t cho_w;
 static float cho_ph;
 static inline float cho_tap(float d)            /* d samples back, between two */
