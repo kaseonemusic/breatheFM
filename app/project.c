@@ -23,9 +23,10 @@ static void take(const slot_t *s)                /* a piece's settings into play
     proj.pool = s->pool;
 }
 
-static void keep(void)                           /* the piece playing, into its slot */
+static void keep(void)                           /* the piece playing, into its slot (its loop too) */
 {
     int p;
+    proj.loop[proj.piece] = en_lrec;
     for (p = 0; p < P_NPARAMS; p++)
         proj.slot[proj.piece].par[p] = proj.par[p];
     proj.slot[proj.piece].pool = proj.pool;
@@ -144,7 +145,46 @@ static void from_v53(const project_v53_t *o)
             proj.slot[i].par[p] = p < V53_NPARAMS ? o->slot[i].par[p] : en_param_info(p)->def;
         proj.slot[i].pool = o->slot[i].pool;
     }
-    memset(&proj.loop, 0, sizeof proj.loop);
+    memset(proj.loop, 0, sizeof proj.loop);
+}
+
+/* BreatheFM with one loop for all the presets ("BF", 56 settings, 256 notes): the settings as they were; the loop
+ * goes to the preset that was playing (its first 80 notes) */
+#define V56_NPARAMS 56
+typedef struct {
+    int16_t par[V56_NPARAMS];
+    uint16_t pool;
+} slot_v56_t;
+typedef struct {
+    uint32_t magic, format;
+    int16_t par[V56_NPARAMS];
+    uint16_t pool;
+    uint8_t leds, piece, rsv0[2];
+    slot_v56_t slot[NPIECES];
+    uint8_t rsv[16];
+    uint16_t n, rsv1;
+    en_lnote_t ev[256];
+} project_v56_t;
+
+static void from_v56(const project_v56_t *o)
+{
+    int i, p;
+    proj.magic = PROJ_MAGIC;
+    proj.format = PROJ_FORMAT;
+    proj.pool = o->pool;
+    proj.leds = o->leds;
+    proj.piece = o->piece < NPIECES ? o->piece : 0;
+    for (p = 0; p < P_NPARAMS; p++)
+        proj.par[p] = o->par[p];
+    for (i = 0; i < NPIECES; i++) {
+        for (p = 0; p < P_NPARAMS; p++)
+            proj.slot[i].par[p] = o->slot[i].par[p];
+        proj.slot[i].pool = o->slot[i].pool;
+    }
+    memset(proj.loop, 0, sizeof proj.loop);
+    for (i = 0; i < o->n && i < 256 && i < EN_LREC_MAX; i++)
+        proj.loop[proj.piece].ev[i] = o->ev[i];
+    proj.loop[proj.piece].n = (uint16_t)i;
 }
 
 int project_load(void)
@@ -153,6 +193,7 @@ int project_load(void)
         project_t now;
         project_v3_t v3;
         project_v53_t v53;
+        project_v56_t v56;
     } buf;
     int n;
     memset(&buf, 0, sizeof buf);
@@ -161,10 +202,16 @@ int project_load(void)
         from_v3(&buf.v3);
     else if (n >= 8 && buf.now.magic == PROJ_MAGIC && buf.now.format == (0x42460000u | V53_NPARAMS))
         from_v53(&buf.v53);
+    else if (n >= 8 && buf.now.magic == PROJ_MAGIC && buf.now.format == (0x42460000u | V56_NPARAMS))
+        from_v56(&buf.v56);
     else
         proj = buf.now;
-    if (proj.loop.n > EN_LREC_MAX)
-        proj.loop.n = 0;
+    {
+        int i;
+        for (i = 0; i < NPIECES; i++)
+            if (proj.loop[i].n > EN_LREC_MAX)
+                proj.loop[i].n = 0;
+    }
     if (n >= 8 && project_valid())
         return 0;
     project_defaults();
@@ -173,8 +220,7 @@ int project_load(void)
 
 int project_save(void)
 {
-    keep();
-    proj.loop = en_lrec;                         /* the loop as it is now (a pass being recorded: so far) */
+    keep();                                      /* the loop as it is now (a pass being recorded: so far) */
     return plat_store_save(OBJ_PROJ, &proj, sizeof proj);
 }
 
@@ -183,6 +229,7 @@ void project_piece(int i)
     keep();
     proj.piece = (uint8_t)((i % NPIECES + NPIECES) % NPIECES);
     take(&proj.slot[proj.piece]);
+    en_lrec_post(&proj.loop[proj.piece]);       /* its own loop (the recipe, SAVE held, keeps it) */
 }
 
 void project_piece_reset(void)

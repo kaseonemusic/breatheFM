@@ -63,7 +63,8 @@ static int dance;                               /* the pace is a dance one */
 static int lens_set;                            /* the garden loops' lengths set for the pace */
 static float pump_a = 1.0f, pump_b = 1.0f;      /* Pump: the duck at the last chunk's start, this one's */
 static const char *const PAD_NAME[6] = {"Rhodes", "Voices", "Choir", "Strings", "Glass", "Warm"};
-static const char *const INST_NAME[5] = {"Bell", "Piano", "Kalimba", "Marimba", "Glass"};
+static const char *const INST_NAME_AMB[5] = {"Bell", "Flute", "Kalimba", "Handpan", "Glass"};
+static const char *const INST_NAME_DANCE[5] = {"Piano", "E.Piano", "Organ", "Pluck", "Stab"};
 static const char *const MORPH_NAME[5] = {"Instant", "8 bars", "16 bars", "32 bars", "64 bars"};
 /* binaural: carriers (Hz; at A = 444 the healing frequencies fall on A, C, G, F#), states (the beat, Hz) */
 static const float BIN_CARRIER[11] = {111.0f, 136.1f, 174.0f, 222.0f, 264.0f, 396.0f, 432.0f, 444.0f, 528.0f, 639.0f, 741.0f};
@@ -133,7 +134,7 @@ void en_param_text(int i, int v, char *b)
     else if (i == P_PADTONE)
         s = PAD_NAME[(unsigned)v < 6u ? v : 0];
     else if (i == P_BINST)
-        s = INST_NAME[(unsigned)v < 5u ? v : 0];
+        s = (dance ? INST_NAME_DANCE : INST_NAME_AMB)[(unsigned)v < 5u ? v : 0];
     else if (i == P_MODE)
         s = EN_MODE_NAME[(unsigned)v < EN_NMODES ? v : 0];
     else if (i == P_ROOT)
@@ -374,7 +375,8 @@ const char *en_chord_name(const int *pcs, int n, char *buf)
 }
 
 /* ------------------------------------------------------------ commands --- */
-enum { C_SET, C_POOL, C_PLAY, C_NEXT, C_FREEZE, C_SEED, C_PANIC, C_CLOCK, C_REGROW, C_ENDR, C_BELL, C_LREC, C_LCLR };
+enum { C_SET, C_POOL, C_PLAY, C_NEXT, C_FREEZE, C_SEED, C_PANIC, C_CLOCK, C_REGROW, C_ENDR, C_BELL, C_LREC, C_LCLR,
+       C_LLOAD };
 #define QN 64u
 static uint32_t q[QN];
 static volatile uint32_t q_w, q_r;
@@ -400,6 +402,12 @@ void en_end_round(void) { post(C_ENDR, 0, 0); }
 void en_bell(int note, int vel) { post(C_BELL, note, vel); }
 void en_lrec_rec(void) { post(C_LREC, 0, 0); }
 void en_lrec_clear(void) { post(C_LCLR, 0, 0); }
+static en_lrec_t lr_pending;                    /* a preset's loop on its way to the engine */
+void en_lrec_post(const en_lrec_t *src)
+{
+    lr_pending = *src;
+    post(C_LLOAD, 0, 0);
+}
 
 /* -------------------------------------------------------------- state --- */
 volatile uint8_t en_playing, en_frozen, en_ext;
@@ -679,6 +687,10 @@ static float bass_vol, glide_k = 1.0f / (0.25f * EN_SR);      /* glide_k: 1 / th
 typedef struct {
     float cph, mph, cinc, minc, amp, adec, idx, idec, att, gl, gr;
     float bph, binc, bamp, bdec;                /* BreatheFM: the body, a second partial (hum, unison string, ...) */
+    float xph, xinc, xamp, xdec;                /* the extra partial */
+    float amp2, adec2, nz, nzdec, breath, ar, rel;   /* the quick part; the strike's noise; the air; attack; release */
+    float zl;                                   /* the noise, low-passed (~300 Hz): air at the pitch, a hammer's thud */
+    int32_t gate;                               /* samples it holds (an organ), then lets go; -1: it rings */
     int32_t wait;
     uint8_t on, note, loop, played;             /* played: from the keys (its own level, not Bells') */
 } bell_t;
@@ -882,40 +894,53 @@ static void loop_pass(int l)                    /* the end of a pass: grow, prun
 static const float LOOP_IDX[EN_NLOOP] = {1.0f, 0.55f, 1.5f, 0.8f}, LOOP_DEC[EN_NLOOP] = {1.0f, 1.35f, 0.75f, 1.6f};
 static const int8_t LOOP_RAT[EN_NLOOP] = {0, 0, 1, -1};
 
-/* the bells' instruments (BreatheFM): two-operator FM, as the bells. The modulator's ratio, its depth (radians), how
- * long its brightness lasts, how long the note rings (times the bell's) */
+/* the bells' instruments (BreatheFM): two lists, by the pace. The ambient paces: Bell, Flute, Kalimba, Handpan, Glass;
+ * the dance paces: Piano, E.Piano, Organ, Pluck, Stab. Each is the bells' FM pair (carrier at the note, modulator at
+ * a ratio, its depth fading), plus:
+ *   body   a second partial (a ratio, a few tenths of a hertz off so the two beat, its level, its ring)
+ *   extra  a third (piano's stretched octave, a handpan's fifth, an organ's drawbar)
+ *   strike a burst of noise at the start (a hammer, a key's click, a hand), its level and length
+ *   breath noise heard at the note's own pitch for as long as it sounds (a flute's air)
+ *   fast   a part of the note that fades quickly (a piano's first, louder decay), its share and t60
+ *   attack its rise (0: the bells' own, by Tone), and gate: beats it holds before letting go (an organ) */
+enum { I_BELL, I_FLUTE, I_KALIMBA, I_HANDPAN, I_GLASS, I_PIANO, I_EPIANO, I_ORGAN, I_PLUCK, I_STAB, I_N };
 typedef struct {
-    float ratio, idx, bright_s, ring, gain;     /* gain: as loud as the bell, though shorter */
+    float ratio, idx, bright_s, ring, gain;
+    float b_ratio, b_det, b_lvl, b_ring;
+    float x_ratio, x_lvl, x_ring;
+    float s_lvl, s_ms, breath, f_share, f_s, att_ms, gate;
 } inst_t;
-static const inst_t INST[5] = {
-    {0.0f, 0.0f, 0.0f, 1.0f, 1.0f},             /* Bell: AMB-1's own (the ratio by Bell tone) */
-    {1.0f, 2.2f, 0.35f, 0.75f, 1.7f},           /* Piano: 1:1, a bright strike that mellows */
-    {5.0f, 1.4f, 0.04f, 0.45f, 2.2f},           /* Kalimba: a tine's click and a short glow */
-    {4.0f, 1.6f, 0.06f, 0.3f, 1.8f},            /* Marimba: a mallet's knock, short */
-    {3.5f, 0.9f, 1.4f, 1.3f, 1.8f},             /* Glass: inharmonic, shimmering, long */
+static const inst_t INST[I_N] = {
+    /*            ratio idx  bright ring gain   body: ratio det lvl ring  extra: ratio lvl ring  strike ms breath  fast  s  att gate */
+    /* Bell */    {0.0f, 0.0f, 0.0f, 1.0f, 1.0f,  0.5f, 0.35f, 0.32f, 1.7f,  0.0f, 0.0f, 0.0f,  0.0f, 0.0f, 0.0f,  0.0f, 0.0f, 0.0f, 0.0f},
+    /* Flute */   {1.0f, 0.25f, 2.0f, 0.8f, 2.0f,  0.0f, 0.0f, 0.0f, 0.0f,  2.0f, 0.1f, 0.7f,  0.18f, 30.0f, 0.5f,  0.0f, 0.0f, 70.0f, 0.0f},
+    /* Kalimba */ {5.0f, 1.4f, 0.04f, 0.45f, 2.2f,  1.0f, 0.3f, 0.3f, 0.8f,  0.0f, 0.0f, 0.0f,  0.0f, 0.0f, 0.0f,  0.0f, 0.0f, 0.0f, 0.0f},
+    /* Handpan */ {2.0f, 0.35f, 0.3f, 1.3f, 1.34f,  2.0f, 0.3f, 0.35f, 0.8f,  3.0f, 0.16f, 0.45f,  0.1f, 8.0f, 0.0f,  0.0f, 0.0f, 3.0f, 0.0f},
+    /* Glass */   {3.5f, 0.9f, 1.4f, 1.3f, 1.8f,  2.0f, 0.6f, 0.3f, 1.2f,  0.0f, 0.0f, 0.0f,  0.0f, 0.0f, 0.0f,  0.0f, 0.0f, 0.0f, 0.0f},
+    /* Piano */   {1.0f, 2.0f, 0.4f, 1.1f, 1.5f,  1.0f, 0.8f, 0.55f, 1.25f,  2.003f, 0.22f, 0.5f,  0.35f, 6.0f, 0.0f,  0.45f, 0.7f, 1.5f, 0.0f},
+    /* E.Piano */ {14.0f, 0.9f, 0.05f, 1.0f, 0.95f,  1.0f, 0.6f, 0.95f, 1.0f,  2.0f, 0.12f, 0.4f,  0.0f, 0.0f, 0.0f,  0.3f, 0.9f, 1.0f, 0.0f},
+    /* Organ */   {2.0f, 0.15f, 9.0f, 9.0f, 0.88f,  2.0f, 0.0f, 0.7f, 9.0f,  3.0f, 0.45f, 9.0f,  0.25f, 3.0f, 0.0f,  0.0f, 0.0f, 4.0f, 0.9f},
+    /* Pluck */   {1.0f, 3.0f, 0.06f, 0.35f, 2.38f,  2.0f, 0.0f, 0.2f, 0.5f,  0.0f, 0.0f, 0.0f,  0.15f, 2.0f, 0.0f,  0.0f, 0.0f, 1.0f, 0.0f},
+    /* Stab */    {1.0f, 2.8f, 0.15f, 0.22f, 1.58f,  1.0f, 1.5f, 0.6f, 1.0f,  0.0f, 0.0f, 0.0f,  0.0f, 0.0f, 0.0f,  0.0f, 0.0f, 2.0f, 0.0f},
 };
+static const uint8_t INST_AMB[5] = {I_BELL, I_FLUTE, I_KALIMBA, I_HANDPAN, I_GLASS};
+static const uint8_t INST_DANCE[5] = {I_PIANO, I_EPIANO, I_ORGAN, I_PLUCK, I_STAB};
+static int inst_now(void)                       /* the instrument the Sound knob names, by the pace */
+{
+    const unsigned v = (unsigned)par[P_BINST] < 5u ? (unsigned)par[P_BINST] : 0u;
+    return dance ? INST_DANCE[v] : INST_AMB[v];
+}
 
-/* each instrument's body (BreatheFM): a second partial beside the FM pair, at a ratio to the note, a few tenths of a
- * hertz off it so the two beat slowly as real ones do, at a level, fading at its own rate (x the note's ring) */
-typedef struct {
-    float ratio, detune_hz, level, ring;
-} body_t;
-static const body_t BODY[5] = {
-    {0.5f, 0.35f, 0.32f, 1.7f},                 /* Bell: the hum, an octave down, outlasting the strike */
-    {1.0f, 0.8f, 0.55f, 1.25f},                 /* Piano: the second string of the unison */
-    {1.0f, 0.3f, 0.3f, 0.8f},                   /* Kalimba: the tine's twin, a soft beat */
-    {4.0f, 0.0f, 0.22f, 0.12f},                 /* Marimba: the bar's tuned fourth harmonic, quick */
-    {2.0f, 0.6f, 0.3f, 1.2f},                   /* Glass: the octave, shimmering against it */
-};
-
-static int bell_played;                         /* the next bell_voice is played by hand */
+static int bell_played, stab_inner;             /* the next bell_voice is played by hand; a stab's own notes */
 static void bell_voice(int l, int n, float vel, int32_t wait)
 {
     int i, best = 0, ri;
+    const int id = inst_now();
+    const inst_t *in = &INST[id];
     float lo = 9.0f, t60, p;
     bell_t *v;
     for (i = 0; i < NBELL; i++) {               /* a free voice, or the quietest */
-        float a = bell[i].on ? bell[i].amp : -1.0f;
+        float a = bell[i].on ? bell[i].amp + bell[i].amp2 : -1.0f;
         if (a < lo) {
             lo = a;
             best = i;
@@ -928,31 +953,40 @@ static void bell_voice(int l, int n, float vel, int32_t wait)
     v->played = (uint8_t)bell_played;
     v->note = (uint8_t)n;
     v->loop = (uint8_t)l;
-    v->cph = v->mph = 0.0f;
+    v->cph = v->mph = v->bph = v->xph = 0.0f;
     v->cinc = mtof((float)n) * (1.0f / EN_SR);
     ri = par[P_BTONE] * 5 / 101 + LOOP_RAT[l];
-    v->minc = v->cinc * (par[P_BINST] ? INST[par[P_BINST]].ratio : RATIO[ri < 0 ? 0 : ri > 4 ? 4 : ri]);
-    v->amp = vel;
+    v->minc = v->cinc * (id != I_BELL ? in->ratio : RATIO[ri < 0 ? 0 : ri > 4 ? 4 : ri]);
     t60 = 4.2f - (float)(n - 60) * 0.06f;       /* the low bells ring longer */
-    t60 = fm_clampf(t60, 1.6f, 5.0f) * LOOP_DEC[l] * (par[P_BINST] ? INST[par[P_BINST]].ring : 1.0f);
+    t60 = fm_clampf(t60, 1.6f, 5.0f) * LOOP_DEC[l] * in->ring;
     v->adec = fm_expf(-6.9f / (t60 * EN_SR));
     /* Bell tone: 0 a round, nearly pure tone; 100 a long metallic clang (index in radians, as turns) */
     const float bt = fm_clampf(btone + 0.006f * (float)par[P_MOOD], 0.0f, 1.0f);   /* Mood brightens the bells */
-    v->idx = (0.15f + 6.5f * bt * bt) * LOOP_IDX[l] * (0.6f + 0.4f * vel) * (1.0f / FM_TWO_PI);
-    v->idec = fm_expf(-6.9f / ((0.35f + 2.6f * bt) * EN_SR));
-    if (par[P_BINST]) {                         /* another instrument: its own brightness and how fast it fades */
-        const inst_t *in = &INST[par[P_BINST]];
+    if (id == I_BELL) {
+        v->idx = (0.15f + 6.5f * bt * bt) * LOOP_IDX[l] * (0.6f + 0.4f * vel) * (1.0f / FM_TWO_PI);
+        v->idec = fm_expf(-6.9f / ((0.35f + 2.6f * bt) * EN_SR));
+    } else {                                    /* another instrument: its own brightness and how fast it fades */
         v->idx = in->idx * (0.6f + 0.8f * bt) * (0.6f + 0.4f * vel) * (1.0f / FM_TWO_PI);
-        v->idec = fm_expf(-6.9f / (in->bright_s * (0.6f + 0.8f * bt) * EN_SR));
-        v->amp = vel * in->gain;
+        v->idec = fm_expf(-6.9f / (in->bright_s * (0.6f + 0.8f * bt) * (0.7f + 0.3f * vel) * EN_SR));
     }
-    {
-        const body_t *b = &BODY[par[P_BINST] < 5 ? par[P_BINST] : 0];
-        v->bph = 0.0f;
-        v->binc = (mtof((float)n) * b->ratio + b->detune_hz) * (1.0f / EN_SR);
-        v->bamp = v->amp * b->level;
-        v->bdec = fm_expf(-6.9f / (t60 * b->ring * EN_SR));
+    {                                           /* the note's two parts: the long, and the quick */
+        const float a = vel * in->gain;
+        v->amp = a * (1.0f - in->f_share);
+        v->amp2 = a * in->f_share;
+        v->adec2 = in->f_s > 0.0f ? fm_expf(-6.9f / (in->f_s * EN_SR)) : 0.0f;
     }
+    v->binc = (mtof((float)n) * in->b_ratio + in->b_det) * (1.0f / EN_SR);
+    v->bamp = vel * in->gain * in->b_lvl;
+    v->bdec = in->b_ring > 0.0f ? fm_expf(-6.9f / (t60 * in->b_ring * EN_SR)) : 0.0f;
+    v->xinc = mtof((float)n) * in->x_ratio * (1.0f / EN_SR);
+    v->xamp = vel * in->gain * in->x_lvl;
+    v->xdec = in->x_ring > 0.0f ? fm_expf(-6.9f / (t60 * in->x_ring * EN_SR)) : 0.0f;
+    v->nz = in->s_lvl * vel * in->gain;
+    v->nzdec = in->s_ms > 0.0f ? fm_expf(-6.9f / (in->s_ms * 0.001f * EN_SR)) : 0.0f;
+    v->breath = in->breath;
+    v->ar = in->att_ms > 0.0f ? 1.0f / (in->att_ms * 0.001f * EN_SR * 0.3f) : 0.0f;
+    v->gate = in->gate > 0.0f ? (int32_t)(in->gate * step_len * (dance ? 2.0f : 4.0f)) : -1;   /* a beat */
+    v->rel = 1.0f;
     v->att = 0.0f;
     p = (LOOP_PAN[l] + 1.0f) * (FM_PI / 4.0f);
     v->gl = fm_cosf(p);
@@ -960,6 +994,12 @@ static void bell_voice(int l, int n, float vel, int32_t wait)
     v->wait = wait;
     en_loop_glow[l] = 1.0f;
     midi(0x91, (uint32_t)n, (uint32_t)(vel * 110.0f));
+    if (id == I_STAB && !stab_inner) {          /* a stab: the fifth and the octave with it, one chord a key */
+        stab_inner = 1;
+        bell_voice((l + 1) % EN_NLOOP, n + 7, vel * 0.8f, wait);
+        bell_voice((l + 2) % EN_NLOOP, n + 12, vel * 0.6f, wait);
+        stab_inner = 0;
+    }
 }
 
 static void bell_ring(int l, int slot)
@@ -1791,6 +1831,7 @@ static void drain(void)
         case C_REGROW: regrow(); break;
         case C_ENDR: gr_end = 1; break;
         case C_LREC: lr_cmd_rec(); break;
+        case C_LLOAD: en_lrec_load(&lr_pending); break;
         case C_LCLR:
             en_lrec.n = 0;
             en_lr_state = EN_LR_EMPTY;
@@ -2106,37 +2147,96 @@ static void render_bells(uint32_t n)
             j = (uint32_t)v->wait;
             v->wait = 0;
         }
-        for (; j < n; j++) {
-            float m = sine(mph) * idx, x;
-            float p = cph + m + 4.0f;            /* + 4 turns: positive for the table */
-            x = (sine(p) * amp + sine(bph) * bamp) * att * gv;
-            mixl[j] += x * v->gl;
-            mixr[j] += x * v->gr;
-            rsend[j] += x * 0.7f;
-            esend[j] += x * 0.85f;
-            bring[j] += x;                       /* to the sympathetic strings */
-            bph += v->binc;
-            if (bph >= 1.0f)
-                bph -= 1.0f;
-            bamp *= v->bdec;
-            cph += v->cinc;
-            mph += v->minc;
-            if (cph >= 1.0f)
-                cph -= 1.0f;
-            if (mph >= 1.0f)
-                mph -= 1.0f;
-            amp *= v->adec;
-            idx *= v->idec;
-            att += (1.0f - att) * arate;         /* the strike: ~4 ms, or soft as a slowed piano (~50 ms) */
+        {
+            float xph = v->xph, xamp = v->xamp, amp2 = v->amp2, nz = v->nz, rel = v->rel, zl = v->zl;
+            const float ar = v->ar > 0.0f ? v->ar : arate, br = v->breath;
+            const int extra = xamp > 0.00005f, noisy = nz > 0.00005f || br > 0.0f;
+            if (v->gate >= 0) {                  /* an organ: held for its beat, then let go (~0.12 s) */
+                v->gate -= (int32_t)(n - j);
+                if (v->gate < 0)
+                    v->gate = 0;
+            }
+            const float rdec = v->gate == 0 ? 0.9987f : 1.0f;
+            if (!extra && !noisy && amp2 == 0.0f && v->gate < 0) {   /* a plain FM pair and its body: the quick way */
+                const float k = gv * rel;
+                for (; j < n; j++) {
+                    float p = cph + sine(mph) * idx + 4.0f, x;
+                    x = (sine(p) * amp + sine(bph) * bamp) * att * k;
+                    mixl[j] += x * v->gl;
+                    mixr[j] += x * v->gr;
+                    rsend[j] += x * 0.7f;
+                    esend[j] += x * 0.85f;
+                    bring[j] += x;
+                    bph += v->binc;
+                    if (bph >= 1.0f)
+                        bph -= 1.0f;
+                    bamp *= v->bdec;
+                    cph += v->cinc;
+                    mph += v->minc;
+                    if (cph >= 1.0f)
+                        cph -= 1.0f;
+                    if (mph >= 1.0f)
+                        mph -= 1.0f;
+                    amp *= v->adec;
+                    idx *= v->idec;
+                    att += (1.0f - att) * ar;
+                }
+            }
+            for (; j < n; j++) {
+                float m = sine(mph) * idx, x, c;
+                float p = cph + m + 4.0f;        /* + 4 turns: positive for the table */
+                c = sine(p);
+                x = c * (amp + amp2) + sine(bph) * bamp;
+                if (extra) {
+                    x += sine(xph) * xamp;
+                    xph += v->xinc;
+                    if (xph >= 1.0f)
+                        xph -= 1.0f;
+                    xamp *= v->xdec;
+                }
+                if (noisy) {                     /* the strike, and a flute's air at its own pitch */
+                    const float z = bnoise();
+                    zl += (z - zl) * 0.043f;
+                    x += (0.5f * z + 2.0f * zl) * nz + 3.0f * zl * br * c * (amp + amp2);   /* zl x the note: a band at it */
+                    nz *= v->nzdec;
+                }
+                x *= att * gv * rel;
+                rel *= rdec;
+                mixl[j] += x * v->gl;
+                mixr[j] += x * v->gr;
+                rsend[j] += x * 0.7f;
+                esend[j] += x * 0.85f;
+                bring[j] += x;                   /* to the sympathetic strings */
+                bph += v->binc;
+                if (bph >= 1.0f)
+                    bph -= 1.0f;
+                bamp *= v->bdec;
+                cph += v->cinc;
+                mph += v->minc;
+                if (cph >= 1.0f)
+                    cph -= 1.0f;
+                if (mph >= 1.0f)
+                    mph -= 1.0f;
+                amp *= v->adec;
+                amp2 *= v->adec2;
+                idx *= v->idec;
+                att += (1.0f - att) * ar;        /* the strike: ~4 ms (or soft, by Tone), or the instrument's own */
+            }
+            v->xph = xph;
+            v->xamp = xamp < 1e-6f ? 0.0f : xamp;   /* faded: zero, never a denormal (slow on some FPUs) */
+            v->amp2 = amp2 < 1e-6f ? 0.0f : amp2;
+            v->nz = nz < 1e-6f ? 0.0f : nz;
+            v->rel = rel;
+            v->zl = fm_flush(zl);
         }
         v->cph = cph;
         v->mph = mph;
         v->amp = amp;
-        v->idx = idx;
+        v->idx = idx < 1e-7f ? 0.0f : idx;      /* its brightness gone: zero (a denormal index costs on x86) */
         v->att = att;
         v->bph = bph;
-        v->bamp = bamp;
-        if (amp < 0.0008f && bamp < 0.0008f) {
+        v->bamp = bamp < 1e-6f ? 0.0f : bamp;
+        if ((amp + v->amp2 < 0.0008f && bamp < 0.0008f) || v->rel < 0.001f) {
             v->on = 0;
             midi(0x81, v->note, 0);
         }
@@ -2203,7 +2303,7 @@ static void render_drums(uint32_t n)
         v->ph = ph;
         v->inc = inc;
         v->amp = amp;
-        v->idx = click;
+        v->idx = click < 1e-6f ? 0.0f : click;   /* the click gone: zero, never a denormal */
         v->on = amp > 0.0005f;
     } else if (v->on) {
         float ph = v->ph, inc = v->inc, amp = v->amp, att = v->att;

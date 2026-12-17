@@ -1,5 +1,6 @@
 # the recorded loop (the dance paces): ARP twice is the Loop page; REC arms it, it records from the next bar for its
-# length, then plays back what was played; REC again overdubs a pass; held, it clears. Saved with SAVE, back at boot.
+# length, then plays back what was played; REC again overdubs a pass; held, it clears. Each preset has its own loop;
+# saved with SAVE, back at boot.
 # And at the dance paces Drift doesn't move the chords
 wait 300
 par 50 12                # Pace 120
@@ -38,6 +39,14 @@ tapkey 7 100
 wait 2200
 expect lrstate 3
 expect lrnotes 4
+turn PRESET 1            # each preset its own loop: another preset, none yet
+wait 100
+expect lrnotes 0
+expect lrstate 0
+turn PRESET -1
+wait 100
+expect lrnotes 4
+expect lrstate 3
 tap SAVE
 reboot
 wait 300

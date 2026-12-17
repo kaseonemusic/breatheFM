@@ -95,7 +95,7 @@ void en_bell(int note, int vel);                /* a bell, played (MIDI note, ve
 /* the recorded loop (BreatheFM, the dance paces): what's played on the Loop page, kept and played back exactly, a bar
  * of 4 beats being 48 clock pulses; t in eighths of a pulse from the loop's top. The engine owns it; the project
  * keeps a copy (saved with SAVE, given back at boot) */
-#define EN_LREC_MAX 256
+#define EN_LREC_MAX 80                  /* a loop a preset: eight of them fit the save beside the settings */
 typedef struct {
     uint16_t t;
     uint8_t note, vel;
@@ -109,6 +109,7 @@ extern en_lrec_t en_lrec;
 void en_lrec_rec(void);                         /* REC on the Loop page: arm, finish, or overdub a pass */
 void en_lrec_clear(void);
 void en_lrec_load(const en_lrec_t *src);        /* boot: the saved loop (call before playing) */
+void en_lrec_post(const en_lrec_t *src);        /* another preset's loop, taken up at the next block (while playing) */
 extern volatile uint8_t en_lr_state;            /* (UI) EN_LR_* */
 extern volatile uint16_t en_lr_pos, en_lr_len;  /* (UI) where the loop is, its length: pulses */
 void en_end_round(void);                       /* end the breathing round at the bottom of this breath: a session

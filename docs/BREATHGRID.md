@@ -212,8 +212,31 @@ At the dance paces (Pace 90 and up):
 - **Saved with SAVE** (and the rest-time autosave) in the project, so an M-Flasher backup keeps it. A project from
   before (53 settings) carries over with its settings; the three loop settings start at their defaults.
 
-Not yet (planned): two instrument lists by pace with a new Piano and E.Piano, Organ, Pluck, Stab, Handpan, Flute; dry
-drums and bass at the dance paces; per-instrument effects.
+- **One loop per preset**, up to 80 notes each, all eight in the save. A save from the one-loop build gives its loop to
+  the preset that was playing.
+
+## Two instrument lists (December 17)
+
+Sound (the Bells page's fourth knob) names an instrument from the list for the pace:
+
+| Knob | Ambient paces | Dance paces (90+) |
+|---|---|---|
+| 0 | Bell | Piano |
+| 1 | Flute | E.Piano |
+| 2 | Kalimba | Organ |
+| 3 | Handpan | Pluck |
+| 4 | Glass | Stab |
+
+Each is the bells' FM pair plus, as it needs: a body partial (beating a few tenths of a hertz off), an extra partial,
+a strike of noise (hammer, key click, hand), breath noise at the note's pitch (flute), a quick first decay (piano), an
+attack, and a gate (organ: held for a beat, released in about 0.12 s). Piano: a 1:1 pair with a bright strike that
+mellows, the unison string 0.8 Hz off, a stretched octave (2.003), a hammer's thud, 45% of the note fading in 0.7 s.
+E.Piano: a ratio 14 modulator for the tine, the tone a pure partial beating against a twin 0.6 Hz off. Stab: the note,
+its fifth and its octave. Levels matched within 2 dB (Bell, unchanged, sits a little lower when played).
+
+Saves from before keep the Sound number, so an ambient Piano is now Flute and Marimba is now Handpan.
+
+Not yet (planned): dry drums and bass at the dance paces; per-instrument effects.
 
 ## Not yet
 

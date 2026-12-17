@@ -18,7 +18,7 @@ and falling with the breath, Ocean and Voice breath sounds, the tide, and the br
 |---|---|
 | HOME | **Breath**: Session, Pattern, Round (breaths in a round), Break; with a session: Session, Mood, Binaural, State. Again: AMB-1's Garden |
 | ENV | The Pad (Colour: Rhodes, Voices, Choir, Strings, Glass, Warm). Again: **Breathing**: Sound (Off, Ocean, Voice, Noise), Level, Dip, Focus |
-| ARP | The Bells (Level, Density, Tone, Sound: Bell, Piano, Kalimba, Marimba, Glass; the keys play them). Again: **Journey**: Mood, Rounds (Same, Chords, Piece), Morph (a new piece over bars), Shape. At the dance paces (90+), again is the **Loop** page instead: Level, Length (1, 2, 4, 8 bars), Snap (Free, 1/16), Garden (Rest or Play under the loop); Journey stays on SELECT |
+| ARP | The Bells (Level, Density, Tone, Sound; the keys play them). Sound has two lists by pace: ambient Bell, Flute, Kalimba, Handpan, Glass; dance (90+) Piano, E.Piano, Organ, Pluck, Stab. Again: **Journey**: Mood, Rounds (Same, Chords, Piece), Morph (a new piece over bars), Shape. At the dance paces (90+), again is the **Loop** page instead: Level, Length (1, 2, 4, 8 bars), Snap (Free, 1/16), Garden (Rest or Play under the loop); Journey stays on SELECT |
 | FX | The Space. Again: **Binaural**: Level, Carrier (Hz), State (Delta to Gamma), Movement |
 | GLO | Setup. Again: **Tide**: Tide (Round or bars), Depth, Pump (a sidechain dip on each beat), Clock in (As sent, Half) |
 | Garden | Pace (45 to 72 ambient; 90 to 144 the same breath at half, with a dance groove), Evolve, Motion, Drift |

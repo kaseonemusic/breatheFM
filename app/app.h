@@ -20,7 +20,8 @@
 enum { OBJ_PROJ, OBJ_PANEL, OBJ_NOBJ };
 #define APP_STORE_MAP {0xFC000u, 0xDC000u}
 #define PROJ_MAGIC 0x314F4E45u           /* "ENO1" */
-#define PROJ_FORMAT (0x42460000u | P_NPARAMS)   /* BreatheFM: "BF" and the number of settings, so a project saved
+#define PROJ_FORMAT (0x42470000u | P_NPARAMS)   /* BreatheFM: "BG" (a loop a preset; "BF" before) and the number of
+                                                 * settings, so a project saved
                                                  * with another set (an earlier BreatheFM, AMB-1's 4) gives the
                                                  * recipes and the defaults; AMB-1 0.9's format 3 is still carried
                                                  * over */
@@ -40,7 +41,7 @@ typedef struct {
     uint8_t rsv0[2];
     slot_t slot[NPIECES];                /* every piece as it was left (Tune and MIDI out are global) */
     uint8_t rsv[16];                     /* room to grow */
-    en_lrec_t loop;                      /* BreatheFM: the recorded loop (a save without one gives none) */
+    en_lrec_t loop[NPIECES];             /* BreatheFM: each preset's recorded loop (the playing one's is the engine's) */
 } project_t;
 
 extern project_t proj;
