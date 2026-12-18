@@ -111,6 +111,7 @@ static const char *vlabel(int v, int i)
 static struct {
     uint8_t view;
     uint32_t btn, keys, btn_used;
+    uint8_t key_note[NKEYS];             /* the bell each key is playing (0: none): its release ends it */
     uint32_t enc_t[NE];
     uint8_t enc_run[NE];               /* detents in the current quick run, per knob (accel) */
     uint32_t down_t[NB];               /* when each button went down */
@@ -596,6 +597,8 @@ static void midi_in(void)
         uint32_t st = (pkt >> 8) & 0xFFu, n = (pkt >> 16) & 0x7Fu, v = pkt >> 24;
         if (st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu)
             en_clock(st == 0xF8u ? EN_CLK_TICK : st == 0xFAu ? EN_CLK_START : st == 0xFBu ? EN_CLK_CONTINUE : EN_CLK_STOP);
+        else if (st == 0x80u || (st == 0x90u && !v))   /* a note let go */
+            en_bell_off((int)n);
         else if (st == 0x90u && v) {
             if (ui.view == V_BELLS || ui.view == V_LOOP)   /* the Bells and Loop pages: a MIDI keyboard plays the bells */
                 en_bell((int)n, (int)v);
@@ -657,10 +660,15 @@ static void input(void)
     ui.keys = keys;
     for (i = 0; i < NKEYS; i++)
         if ((ch & keys) >> i & 1u) {
-            if (ui.view == V_BELLS || ui.view == V_LOOP)   /* the Bells and Loop pages: the keys play the bells (F4 up) */
-                en_bell((int)(65u + i) + 12 * proj.par[P_BOCT], 100);
-            else
+            if (ui.view == V_BELLS || ui.view == V_LOOP) {   /* the Bells and Loop pages: the keys play the bells (F4 up) */
+                ui.key_note[i] = (uint8_t)((int)(65u + i) + 12 * proj.par[P_BOCT]);
+                en_bell(ui.key_note[i], 100);
+            } else {
                 toggle_note((int)((5u + i) % 12u));   /* key 0 is F3 */
+            }
+        } else if ((ch & ~keys) >> i & 1u && ui.key_note[i]) {   /* let go: the note it played (held notes end) */
+            en_bell_off(ui.key_note[i]);
+            ui.key_note[i] = 0;
         }
     if (btn || keys || ch)
         ui.act_t = plat_ms();
@@ -1355,10 +1363,13 @@ static void draw_loop(void)
         cv_rect(x, y0 + (i % 4u ? 30 : 4), 1, i % 4u ? h - 60 : h - 8, i % 4u ? K_LINE : K_DIM);
     }
     for (i = 0; i < en_lrec.n; i++) {
-        const en_lnote_t *e = &en_lrec.ev[i];
-        if (e->t < L * 8u) {
-            const int32_t x = x0 + 3 + (int32_t)((uint32_t)(w - 6) * e->t / (L * 8u)),
-                          y = y0 + h - 8 - (int32_t)(fm_clampf((float)(e->note - 48) / 48.0f, 0.0f, 1.0f) * (float)(h - 16));
+        const en_lnote_t e = en_lrec.ev[i];
+        if (LN_T(e) < L * 8u) {
+            const int32_t x = x0 + 3 + (int32_t)((uint32_t)(w - 6) * LN_T(e) / (L * 8u)),
+                          y = y0 + h - 8 - (int32_t)(fm_clampf(((float)LN_NOTE(e) - 48.0f) / 48.0f, 0.0f, 1.0f) * (float)(h - 16)),
+                          len = (int32_t)((uint32_t)(w - 6) * LN_LEN(e) * 24u / (L * 8u));
+            if (len > 3)                         /* held: a bar as long as it was held */
+                cv_rect(x, y - 1, x + len > x0 + w - 3 ? x0 + w - 3 - x : len, 3, K_DIM);
             cv_disc(x, y, 3, K_BELL);
         }
     }

@@ -91,15 +91,21 @@ void en_seed(uint32_t s);                      /* stir some entropy into the gen
 void en_panic(void);                           /* everything quiet, now */
 void en_regrow(void);                          /* a new piece: fresh loops, the home chord */
 void en_bell(int note, int vel);                /* a bell, played (MIDI note, velocity 1..127): the Bells page's keys */
+void en_bell_off(int note);                     /* its key let go: a held note (flute, organ) ends, a piano's damper */
 
 /* the recorded loop (BreatheFM, the dance paces): what's played on the Loop page, kept and played back exactly, a bar
  * of 4 beats being 48 clock pulses; t in eighths of a pulse from the loop's top. The engine owns it; the project
  * keeps a copy (saved with SAVE, given back at boot) */
 #define EN_LREC_MAX 80                  /* a loop a preset: eight of them fit the save beside the settings */
-typedef struct {
-    uint16_t t;
-    uint8_t note, vel;
-} en_lnote_t;
+/* a note, in 32 bits: where (t, 12 bits: eighths of a pulse), which (7), how hard (4: 16 steps), how long it was held
+ * (9: the track's sixteenths, 0: struck and left to ring) */
+typedef uint32_t en_lnote_t;
+#define LN_T(e) ((e) & 0xFFFu)
+#define LN_NOTE(e) ((e) >> 12 & 0x7Fu)
+#define LN_VEL(e) (((e) >> 19 & 0xFu) * 8u + 7u)
+#define LN_LEN(e) ((e) >> 23 & 0x1FFu)
+#define LN_MAKE(t, n, v, l) \
+    (((uint32_t)(t) & 0xFFFu) | ((uint32_t)(n) & 0x7Fu) << 12 | ((uint32_t)(v) >> 3 & 0xFu) << 19 | ((uint32_t)(l) & 0x1FFu) << 23)
 typedef struct {
     uint16_t n, rsv;
     en_lnote_t ev[EN_LREC_MAX];

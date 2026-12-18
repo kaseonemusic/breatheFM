@@ -236,6 +236,18 @@ its fifth and its octave. Levels matched within 2 dB (Bell, unchanged, sits a li
 
 Saves from before keep the Sound number, so an ambient Piano is now Flute and Marimba is now Handpan.
 
+### Held notes (December 17)
+
+Notes now last as long as their key (the panel's keys, or a MIDI keyboard's note-off):
+
+- **Flute, Organ, Stab** hold their level while held and let go in 0.1 to 0.2 s.
+- **Piano, E.Piano, Pluck** fade as they would while held, and stop (a damper) within 0.15 to 0.35 s once let go.
+- **Bell, Kalimba, Handpan, Glass** ring on, whatever the key.
+- The garden's own flute notes hold two beats, its organ's a beat.
+- **The loop keeps how long each note was held**, in the track's sixteenths (up to 32 bars), and plays it back held
+  that long. A held note draws as a bar on the Loop page. Notes are kept in 32 bits (velocity in 16 steps), so each
+  preset still keeps 80. Loops from before play as struck notes.
+
 Not yet (planned): dry drums and bass at the dance paces; per-instrument effects.
 
 ## Not yet

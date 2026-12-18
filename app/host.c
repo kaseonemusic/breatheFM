@@ -49,6 +49,8 @@ int app_expect(const char *what, int *got)
         g = en_lr_state;
     else if (!strcmp(what, "lrnotes"))            /* its notes */
         g = en_lrec.n;
+    else if (!strcmp(what, "lrlen0"))             /* its first note's held length: sixteenths (0: struck) */
+        g = en_lrec.n ? (int)LN_LEN(en_lrec.ev[0]) : -1;
     else if (!strncmp(what, "par", 3))          /* parN: parameter N (amb.h P_*) */
         g = proj.par[atoi(what + 3)];
     else

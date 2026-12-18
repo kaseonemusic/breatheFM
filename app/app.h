@@ -20,7 +20,7 @@
 enum { OBJ_PROJ, OBJ_PANEL, OBJ_NOBJ };
 #define APP_STORE_MAP {0xFC000u, 0xDC000u}
 #define PROJ_MAGIC 0x314F4E45u           /* "ENO1" */
-#define PROJ_FORMAT (0x42470000u | P_NPARAMS)   /* BreatheFM: "BG" (a loop a preset; "BF" before) and the number of
+#define PROJ_FORMAT (0x42480000u | P_NPARAMS)   /* BreatheFM: "BH" (notes held; "BG" a loop a preset; "BF") and the number of
                                                  * settings, so a project saved
                                                  * with another set (an earlier BreatheFM, AMB-1's 4) gives the
                                                  * recipes and the defaults; AMB-1 0.9's format 3 is still carried

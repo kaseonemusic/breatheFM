@@ -29,9 +29,9 @@ expect lrnotes 3
 expect dirty 1
 out
 wait 2100
-expect_out USB 91 41 5C
-expect_out USB 91 43 5C
-expect_out USB 91 45 5C
+expect_out USB 91 41 5E
+expect_out USB 91 43 5E
+expect_out USB 91 45 5E
 tap REC                  # overdub a pass
 wait 50
 expect lrstate 4

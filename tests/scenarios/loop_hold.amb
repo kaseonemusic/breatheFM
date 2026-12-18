@@ -1,0 +1,21 @@
+# held notes: at Pace 120 with the Organ, a key held a second records a note eight sixteenths long, and plays back
+# held that long (a flute or an organ sustains while held; a piano's damper on release)
+wait 300
+par 50 12                # Pace 120
+par 51 0
+par 53 0                 # Loop: 1 bar
+par 49 2                 # Organ
+tap PLAY
+tap ARP
+tap ARP
+wait 100
+tap REC
+wait 2100
+expect lrstate 2
+key 0 down
+wait 1000
+key 0 up
+wait 1200
+expect lrstate 3
+expect lrnotes 1
+expect lrlen0 8

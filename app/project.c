@@ -163,8 +163,49 @@ typedef struct {
     slot_v56_t slot[NPIECES];
     uint8_t rsv[16];
     uint16_t n, rsv1;
-    en_lnote_t ev[256];
+    struct { uint16_t t; uint8_t note, vel; } ev[256];
 } project_v56_t;
+
+/* a note as the loop builds before lengths kept it (16 bits where, a byte each note and velocity): struck */
+static en_lnote_t old_note(uint16_t t, uint8_t note, uint8_t vel)
+{
+    return LN_MAKE(t, note, vel, 0u);
+}
+
+/* BreatheFM with a loop a preset but no lengths ("BG", 56 settings): the same, each note struck */
+typedef struct {
+    uint16_t n, rsv;
+    struct { uint16_t t; uint8_t note, vel; } ev[EN_LREC_MAX];
+} lrec_bg_t;
+typedef struct {
+    uint32_t magic, format;
+    int16_t par[V56_NPARAMS];
+    uint16_t pool;
+    uint8_t leds, piece, rsv0[2];
+    slot_v56_t slot[NPIECES];
+    uint8_t rsv[16];
+    lrec_bg_t loop[NPIECES];
+} project_bg_t;
+
+static void from_bg(const project_bg_t *o)
+{
+    int i, k, p;
+    proj.magic = PROJ_MAGIC;
+    proj.format = PROJ_FORMAT;
+    proj.pool = o->pool;
+    proj.leds = o->leds;
+    proj.piece = o->piece < NPIECES ? o->piece : 0;
+    for (p = 0; p < P_NPARAMS; p++)
+        proj.par[p] = o->par[p];
+    for (i = 0; i < NPIECES; i++) {
+        for (p = 0; p < P_NPARAMS; p++)
+            proj.slot[i].par[p] = o->slot[i].par[p];
+        proj.slot[i].pool = o->slot[i].pool;
+        proj.loop[i].n = o->loop[i].n <= EN_LREC_MAX ? o->loop[i].n : 0;
+        for (k = 0; k < proj.loop[i].n; k++)
+            proj.loop[i].ev[k] = old_note(o->loop[i].ev[k].t, o->loop[i].ev[k].note, o->loop[i].ev[k].vel);
+    }
+}
 
 static void from_v56(const project_v56_t *o)
 {
@@ -183,7 +224,7 @@ static void from_v56(const project_v56_t *o)
     }
     memset(proj.loop, 0, sizeof proj.loop);
     for (i = 0; i < o->n && i < 256 && i < EN_LREC_MAX; i++)
-        proj.loop[proj.piece].ev[i] = o->ev[i];
+        proj.loop[proj.piece].ev[i] = old_note(o->ev[i].t, o->ev[i].note, o->ev[i].vel);
     proj.loop[proj.piece].n = (uint16_t)i;
 }
 
@@ -194,6 +235,7 @@ int project_load(void)
         project_v3_t v3;
         project_v53_t v53;
         project_v56_t v56;
+        project_bg_t bg;
     } buf;
     int n;
     memset(&buf, 0, sizeof buf);
@@ -204,6 +246,8 @@ int project_load(void)
         from_v53(&buf.v53);
     else if (n >= 8 && buf.now.magic == PROJ_MAGIC && buf.now.format == (0x42460000u | V56_NPARAMS))
         from_v56(&buf.v56);
+    else if (n >= 8 && buf.now.magic == PROJ_MAGIC && buf.now.format == (0x42470000u | V56_NPARAMS))
+        from_bg(&buf.bg);
     else
         proj = buf.now;
     {

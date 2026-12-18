@@ -376,7 +376,7 @@ const char *en_chord_name(const int *pcs, int n, char *buf)
 
 /* ------------------------------------------------------------ commands --- */
 enum { C_SET, C_POOL, C_PLAY, C_NEXT, C_FREEZE, C_SEED, C_PANIC, C_CLOCK, C_REGROW, C_ENDR, C_BELL, C_LREC, C_LCLR,
-       C_LLOAD };
+       C_LLOAD, C_BOFF };
 #define QN 64u
 static uint32_t q[QN];
 static volatile uint32_t q_w, q_r;
@@ -400,6 +400,7 @@ void en_clock(int msg) { post(C_CLOCK, msg, 0); }
 void en_regrow(void) { post(C_REGROW, 0, 0); }
 void en_end_round(void) { post(C_ENDR, 0, 0); }
 void en_bell(int note, int vel) { post(C_BELL, note, vel); }
+void en_bell_off(int note) { post(C_BOFF, note, 0); }
 void en_lrec_rec(void) { post(C_LREC, 0, 0); }
 void en_lrec_clear(void) { post(C_LCLR, 0, 0); }
 static en_lrec_t lr_pending;                    /* a preset's loop on its way to the engine */
@@ -690,6 +691,8 @@ typedef struct {
     float xph, xinc, xamp, xdec;                /* the extra partial */
     float amp2, adec2, nz, nzdec, breath, ar, rel;   /* the quick part; the strike's noise; the air; attack; release */
     float zl;                                   /* the noise, low-passed (~300 Hz): air at the pitch, a hammer's thud */
+    float rdec;                                 /* its release, once let go (a sample's multiplier) */
+    uint8_t sus;                                /* it holds its level while held */
     int32_t gate;                               /* samples it holds (an organ), then lets go; -1: it rings */
     int32_t wait;
     uint8_t on, note, loop, played;             /* played: from the keys (its own level, not Bells') */
@@ -902,26 +905,28 @@ static const int8_t LOOP_RAT[EN_NLOOP] = {0, 0, 1, -1};
  *   strike a burst of noise at the start (a hammer, a key's click, a hand), its level and length
  *   breath noise heard at the note's own pitch for as long as it sounds (a flute's air)
  *   fast   a part of the note that fades quickly (a piano's first, louder decay), its share and t60
- *   attack its rise (0: the bells' own, by Tone), and gate: beats it holds before letting go (an organ) */
+ *   attack its rise (0: the bells' own, by Tone), and gate: beats a garden note holds before letting go
+ *   sus    1: it holds its level while its key is held (flute, organ); 0: it fades as it would
+ *   damp   seconds it takes to stop once its key is let go (a piano's damper); 0: it rings on (a bell) */
 enum { I_BELL, I_FLUTE, I_KALIMBA, I_HANDPAN, I_GLASS, I_PIANO, I_EPIANO, I_ORGAN, I_PLUCK, I_STAB, I_N };
 typedef struct {
     float ratio, idx, bright_s, ring, gain;
     float b_ratio, b_det, b_lvl, b_ring;
     float x_ratio, x_lvl, x_ring;
-    float s_lvl, s_ms, breath, f_share, f_s, att_ms, gate;
+    float s_lvl, s_ms, breath, f_share, f_s, att_ms, gate, sus, damp;
 } inst_t;
 static const inst_t INST[I_N] = {
     /*            ratio idx  bright ring gain   body: ratio det lvl ring  extra: ratio lvl ring  strike ms breath  fast  s  att gate */
-    /* Bell */    {0.0f, 0.0f, 0.0f, 1.0f, 1.0f,  0.5f, 0.35f, 0.32f, 1.7f,  0.0f, 0.0f, 0.0f,  0.0f, 0.0f, 0.0f,  0.0f, 0.0f, 0.0f, 0.0f},
-    /* Flute */   {1.0f, 0.25f, 2.0f, 0.8f, 2.0f,  0.0f, 0.0f, 0.0f, 0.0f,  2.0f, 0.1f, 0.7f,  0.18f, 30.0f, 0.5f,  0.0f, 0.0f, 70.0f, 0.0f},
-    /* Kalimba */ {5.0f, 1.4f, 0.04f, 0.45f, 2.2f,  1.0f, 0.3f, 0.3f, 0.8f,  0.0f, 0.0f, 0.0f,  0.0f, 0.0f, 0.0f,  0.0f, 0.0f, 0.0f, 0.0f},
-    /* Handpan */ {2.0f, 0.35f, 0.3f, 1.3f, 1.34f,  2.0f, 0.3f, 0.35f, 0.8f,  3.0f, 0.16f, 0.45f,  0.1f, 8.0f, 0.0f,  0.0f, 0.0f, 3.0f, 0.0f},
-    /* Glass */   {3.5f, 0.9f, 1.4f, 1.3f, 1.8f,  2.0f, 0.6f, 0.3f, 1.2f,  0.0f, 0.0f, 0.0f,  0.0f, 0.0f, 0.0f,  0.0f, 0.0f, 0.0f, 0.0f},
-    /* Piano */   {1.0f, 2.0f, 0.4f, 1.1f, 1.5f,  1.0f, 0.8f, 0.55f, 1.25f,  2.003f, 0.22f, 0.5f,  0.35f, 6.0f, 0.0f,  0.45f, 0.7f, 1.5f, 0.0f},
-    /* E.Piano */ {14.0f, 0.9f, 0.05f, 1.0f, 0.95f,  1.0f, 0.6f, 0.95f, 1.0f,  2.0f, 0.12f, 0.4f,  0.0f, 0.0f, 0.0f,  0.3f, 0.9f, 1.0f, 0.0f},
-    /* Organ */   {2.0f, 0.15f, 9.0f, 9.0f, 0.88f,  2.0f, 0.0f, 0.7f, 9.0f,  3.0f, 0.45f, 9.0f,  0.25f, 3.0f, 0.0f,  0.0f, 0.0f, 4.0f, 0.9f},
-    /* Pluck */   {1.0f, 3.0f, 0.06f, 0.35f, 2.38f,  2.0f, 0.0f, 0.2f, 0.5f,  0.0f, 0.0f, 0.0f,  0.15f, 2.0f, 0.0f,  0.0f, 0.0f, 1.0f, 0.0f},
-    /* Stab */    {1.0f, 2.8f, 0.15f, 0.22f, 1.58f,  1.0f, 1.5f, 0.6f, 1.0f,  0.0f, 0.0f, 0.0f,  0.0f, 0.0f, 0.0f,  0.0f, 0.0f, 2.0f, 0.0f},
+    /* Bell */    {0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.5f, 0.35f, 0.32f, 1.7f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+    /* Flute */   {1.0f, 0.25f, 2.0f, 0.8f, 2.0f, 0.0f, 0.0f, 0.0f, 0.0f, 2.0f, 0.1f, 0.7f, 0.18f, 30.0f, 0.5f, 0.0f, 0.0f, 70.0f, 2.0f, 1.0f, 0.18f},
+    /* Kalimba */ {5.0f, 1.4f, 0.04f, 0.45f, 2.2f, 1.0f, 0.3f, 0.3f, 0.8f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+    /* Handpan */ {2.0f, 0.35f, 0.3f, 1.3f, 1.34f, 2.0f, 0.3f, 0.35f, 0.8f, 3.0f, 0.16f, 0.45f, 0.1f, 8.0f, 0.0f, 0.0f, 0.0f, 3.0f, 0.0f, 0.0f, 0.0f},
+    /* Glass */   {3.5f, 0.9f, 1.4f, 1.3f, 1.8f, 2.0f, 0.6f, 0.3f, 1.2f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+    /* Piano */   {1.0f, 2.0f, 0.4f, 1.1f, 1.5f, 1.0f, 0.8f, 0.55f, 1.25f, 2.003f, 0.22f, 0.5f, 0.35f, 6.0f, 0.0f, 0.45f, 0.7f, 1.5f, 0.0f, 0.0f, 0.35f},
+    /* E.Piano */ {14.0f, 0.9f, 0.05f, 1.0f, 0.95f, 1.0f, 0.6f, 0.95f, 1.0f, 2.0f, 0.12f, 0.4f, 0.0f, 0.0f, 0.0f, 0.3f, 0.9f, 1.0f, 0.0f, 0.0f, 0.3f},
+    /* Organ */   {2.0f, 0.15f, 9.0f, 9.0f, 0.88f, 2.0f, 0.0f, 0.7f, 9.0f, 3.0f, 0.45f, 9.0f, 0.25f, 3.0f, 0.0f, 0.0f, 0.0f, 4.0f, 0.9f, 1.0f, 0.1f},
+    /* Pluck */   {1.0f, 3.0f, 0.06f, 0.35f, 2.38f, 2.0f, 0.0f, 0.2f, 0.5f, 0.0f, 0.0f, 0.0f, 0.15f, 2.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.15f},
+    /* Stab */    {1.0f, 2.8f, 0.15f, 0.22f, 1.58f, 1.0f, 1.5f, 0.6f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 2.0f, 0.0f, 1.0f, 0.12f},
 };
 static const uint8_t INST_AMB[5] = {I_BELL, I_FLUTE, I_KALIMBA, I_HANDPAN, I_GLASS};
 static const uint8_t INST_DANCE[5] = {I_PIANO, I_EPIANO, I_ORGAN, I_PLUCK, I_STAB};
@@ -932,6 +937,8 @@ static int inst_now(void)                       /* the instrument the Sound knob
 }
 
 static int bell_played, stab_inner;             /* the next bell_voice is played by hand; a stab's own notes */
+#define GATE_HELD 0x7FFFFFFF                    /* a gate: held till its key is let go */
+static int32_t bell_len = -1;                   /* the next bell_voice's gate: samples, GATE_HELD, or -1 (its own) */
 static void bell_voice(int l, int n, float vel, int32_t wait)
 {
     int i, best = 0, ri;
@@ -985,7 +992,14 @@ static void bell_voice(int l, int n, float vel, int32_t wait)
     v->nzdec = in->s_ms > 0.0f ? fm_expf(-6.9f / (in->s_ms * 0.001f * EN_SR)) : 0.0f;
     v->breath = in->breath;
     v->ar = in->att_ms > 0.0f ? 1.0f / (in->att_ms * 0.001f * EN_SR * 0.3f) : 0.0f;
-    v->gate = in->gate > 0.0f ? (int32_t)(in->gate * step_len * (dance ? 2.0f : 4.0f)) : -1;   /* a beat */
+    if (in->damp <= 0.0f && !in->sus)           /* a bell: it rings, whatever the key */
+        v->gate = -1;
+    else if (bell_len != -1)                    /* held by hand, or as long as it was held (the loop) */
+        v->gate = bell_len == GATE_HELD ? GATE_HELD : bell_len + wait;
+    else                                        /* the garden: so many beats */
+        v->gate = in->gate > 0.0f ? (int32_t)(in->gate * step_len * (dance ? 2.0f : 4.0f)) : -1;
+    v->sus = in->sus > 0.0f && v->gate != -1;
+    v->rdec = fm_expf(-6.9f / ((in->damp > 0.0f ? in->damp : 0.12f) * EN_SR));
     v->rel = 1.0f;
     v->att = 0.0f;
     p = (LOOP_PAN[l] + 1.0f) * (FM_PI / 4.0f);
@@ -1629,6 +1643,7 @@ void en_init(void)
 static uint32_t lp_pulse;                       /* pulses since PLAY: the next one's index */
 static uint32_t lr_end;                         /* the pulse the recording stops at */
 static uint32_t lr_hold[EN_LREC_MAX];           /* a note just recorded: not played back before this pulse */
+static int16_t lr_open[128];                    /* a key held while recording: its note's place in the loop, +1 (0: none) */
 
 static uint32_t lr_len(void) { return 48u << par[P_LLEN]; }
 static int lr_garden_rests(void)
@@ -1640,10 +1655,12 @@ void en_lrec_load(const en_lrec_t *src)
 {
     uint32_t i, k = 0;
     for (i = 0; i < src->n && i < EN_LREC_MAX; i++)
-        if (src->ev[i].note <= 127 && src->ev[i].vel >= 1 && src->ev[i].vel <= 127 && src->ev[i].t < 48u * 8u * 8u)
+        if (LN_T(src->ev[i]) < 48u * 8u * 8u)
             en_lrec.ev[k++] = src->ev[i];
     en_lrec.n = (uint16_t)k;
     en_lr_state = k ? EN_LR_PLAY : EN_LR_EMPTY;
+    for (k = 0; k < 128u; k++)
+        lr_open[k] = 0;
 }
 
 static void lr_cmd_rec(void)
@@ -1659,12 +1676,34 @@ static void lr_cmd_rec(void)
     }
 }
 
+static uint32_t lr_from[128];                   /* and when it went down */
+static uint32_t lr_now(void)                    /* now, in eighths of a pulse since PLAY */
+{
+    const float pl = step_len * (1.0f / 6.0f);
+    const float frac = en_ext || pl <= 0.0f ? 0.0f : 1.0f - fm_clampf(pulse_left / pl, 0.0f, 1.0f);
+    return lp_pulse ? (lp_pulse - 1u) * 8u + (uint32_t)(frac * 8.0f) : 0u;
+}
+
+static void lr_note_off(int note)               /* a recorded note's key let go: how long it was held, in sixteenths */
+{
+    if (note >= 0 && note < 128 && lr_open[note]) {
+        const int i = lr_open[note] - 1;
+        uint32_t len = (lr_now() - lr_from[note] + 12u) / 24u;
+        if (len < 1u)
+            len = 1u;
+        if (len > 511u)
+            len = 511u;
+        if (i < en_lrec.n && (int)LN_NOTE(en_lrec.ev[i]) == note)
+            en_lrec.ev[i] = (en_lrec.ev[i] & ~(0x1FFu << 23)) | len << 23;
+        lr_open[note] = 0;
+    }
+}
+
 static void lr_record(int note, int vel)        /* a bell played while recording (or just before it starts) */
 {
     const uint32_t L8 = lr_len() * 8u;
-    const float pl = step_len * (1.0f / 6.0f);
-    float frac = en_ext || pl <= 0.0f ? 0.0f : 1.0f - fm_clampf(pulse_left / pl, 0.0f, 1.0f);
-    uint32_t at = lp_pulse ? (lp_pulse - 1u) * 8u + (uint32_t)(frac * 8.0f) : 0u, t, i;
+    uint32_t at = lr_now(), t, i;
+    const uint32_t down = at;
     if (en_lr_state == EN_LR_ARMED) {           /* a sixteenth before the bar: the loop's first note */
         const uint32_t bar = (lp_pulse + 47u) / 48u * 48u;
         if (bar * 8u - at > 24u || !en_playing)
@@ -1677,17 +1716,17 @@ static void lr_record(int note, int vel)        /* a bell played while recording
     if (par[P_LSNAP])
         t = (t + 12u) / 24u * 24u % L8;          /* the track's sixteenth: 3 pulses */
     for (i = 0; i < en_lrec.n; i++)             /* the same note on the same spot: the newer */
-        if (en_lrec.ev[i].t == t && en_lrec.ev[i].note == note)
+        if (LN_T(en_lrec.ev[i]) == t && (int)LN_NOTE(en_lrec.ev[i]) == note)
             break;
     if (i == en_lrec.n) {
         if (en_lrec.n >= EN_LREC_MAX)
             return;
         en_lrec.n++;
     }
-    en_lrec.ev[i].t = (uint16_t)t;
-    en_lrec.ev[i].note = (uint8_t)note;
-    en_lrec.ev[i].vel = (uint8_t)vel;
+    en_lrec.ev[i] = LN_MAKE(t, note, vel, 1u);   /* a sixteenth, till its key is let go */
     lr_hold[i] = lp_pulse + 4u;                 /* heard now: not again this pass */
+    lr_open[note & 127] = (int16_t)(i + 1);
+    lr_from[note & 127] = down;
 }
 
 static void lr_pulse(void)                      /* each pulse: start, stop, and play the loop's notes in it */
@@ -1708,11 +1747,14 @@ static void lr_pulse(void)                      /* each pulse: start, stop, and 
     if (!en_lrec.n || en_lr_state == EN_LR_ARMED)
         return;
     for (i = 0; i < en_lrec.n; i++) {
-        const en_lnote_t *e = &en_lrec.ev[i];
-        if (e->t >= pos * 8u && e->t < pos * 8u + 8u && p >= lr_hold[i]) {
+        const en_lnote_t e = en_lrec.ev[i];
+        const uint32_t t = LN_T(e);
+        if (t >= pos * 8u && t < pos * 8u + 8u && p >= lr_hold[i] && !(lr_open[LN_NOTE(e)] == (int16_t)(i + 1))) {
             bell_played = 1;
-            bell_voice(e->note % EN_NLOOP, e->note, 0.25f + 0.75f * (float)e->vel * (1.0f / 127.0f),
-                       en_ext ? 0 : (int32_t)((float)(e->t - pos * 8u) * 0.125f * pl));
+            bell_len = LN_LEN(e) ? (int32_t)((float)LN_LEN(e) * 0.5f * step_len) : -1;   /* held as it was */
+            bell_voice((int)LN_NOTE(e) % EN_NLOOP, (int)LN_NOTE(e), 0.25f + 0.75f * (float)LN_VEL(e) * (1.0f / 127.0f),
+                       en_ext ? 0 : (int32_t)((float)(t - pos * 8u) * 0.125f * pl));
+            bell_len = -1;
             bell_played = 0;
         }
     }
@@ -1834,15 +1876,31 @@ static void drain(void)
         case C_LLOAD: en_lrec_load(&lr_pending); break;
         case C_LCLR:
             en_lrec.n = 0;
+            {
+                int k;
+                for (k = 0; k < 128; k++)
+                    lr_open[k] = 0;
+            }
             en_lr_state = EN_LR_EMPTY;
             break;
         case C_BELL:                             /* played: its loop's shade by the note, so they spread */
             if (dance)
                 lr_record(a, b);
             bell_played = 1;
+            bell_len = GATE_HELD;                /* held till its key is let go */
             bell_voice(a % EN_NLOOP, a, 0.25f + 0.75f * (float)b * (1.0f / 127.0f), 0);
+            bell_len = -1;
             bell_played = 0;
             break;
+        case C_BOFF: {                           /* a key let go: its notes (a stab's too) end, and the loop learns how long */
+            int i;
+            for (i = 0; i < NBELL; i++)
+                if (bell[i].on && bell[i].played && bell[i].gate == GATE_HELD &&
+                    (bell[i].note == a || bell[i].note == a + 7 || bell[i].note == a + 12))
+                    bell[i].gate = 0;
+            lr_note_off(a);
+            break;
+        }
         }
     }
 }
@@ -2151,13 +2209,15 @@ static void render_bells(uint32_t n)
             float xph = v->xph, xamp = v->xamp, amp2 = v->amp2, nz = v->nz, rel = v->rel, zl = v->zl;
             const float ar = v->ar > 0.0f ? v->ar : arate, br = v->breath;
             const int extra = xamp > 0.00005f, noisy = nz > 0.00005f || br > 0.0f;
-            if (v->gate >= 0) {                  /* an organ: held for its beat, then let go (~0.12 s) */
+            if (v->gate > 0 && v->gate != GATE_HELD) {   /* held for its time, then let go */
                 v->gate -= (int32_t)(n - j);
                 if (v->gate < 0)
                     v->gate = 0;
             }
-            const float rdec = v->gate == 0 ? 0.9987f : 1.0f;
+            const float rdec = v->gate == 0 ? v->rdec : 1.0f;
+            const float adec = v->sus && v->gate > 0 ? 1.0f : v->adec;   /* held: a flute or an organ keeps its level */
             if (!extra && !noisy && amp2 == 0.0f && v->gate < 0) {   /* a plain FM pair and its body: the quick way */
+                (void)adec;
                 const float k = gv * rel;
                 for (; j < n; j++) {
                     float p = cph + sine(mph) * idx + 4.0f, x;
@@ -2217,7 +2277,7 @@ static void render_bells(uint32_t n)
                     cph -= 1.0f;
                 if (mph >= 1.0f)
                     mph -= 1.0f;
-                amp *= v->adec;
+                amp *= adec;
                 amp2 *= v->adec2;
                 idx *= v->idec;
                 att += (1.0f - att) * ar;        /* the strike: ~4 ms (or soft, by Tone), or the instrument's own */
