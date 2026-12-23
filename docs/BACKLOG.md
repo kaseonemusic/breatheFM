@@ -28,8 +28,7 @@ Changes agreed but held, to batch with the next round of feedback.
 10. **Key move knob (Journey page), centred = Same.** One notch left: down a step on the wheel (-1). One right: up a
     step (+1). Two right: energy boost. Two left: energy drop. Three right: mood change (A to B or B to A, same
     number). Applied at the end of a round (the morph moves the key halfway through), or at once with EDIT.
-    Energy boost/drop: up/down a semitone (+7 / -7 on the wheel) unless Casey picks the whole-tone move (+2 / -2).
-    Three left: to decide (mood change too, or the end stop).
+    Energy boost/drop: up/down a semitone (+7 / -7 on the wheel). Three left: mood change too (either way).
 11. **Next key knob (Journey page):** pick the target code by hand (e.g. 9A); taken at the round's end or with EDIT.
 
 ### Proposed, to decide with the batch
