@@ -45,7 +45,11 @@ static const en_param_t PARAMS[P_NPARAMS] = {
     {"Instrument", 0, 4, 0},
     {"Pace", 0, EN_NPACE - 1, 4}, {"Pump", 0, 100, 0}, {"Every", 0, 5, 0},
     {"Loop length", 0, 3, 2}, {"Snap", 0, 1, 1}, {"Garden", 0, 1, 0},
+    {"Bass sound", 0, 2, 0}, {"Kit", 0, 2, 0},
 };
+static const char *const BSND_NAME_AMB[3] = {"Drone", "Fifths", "Sine"};
+static const char *const BSND_NAME_DANCE[3] = {"Saw", "Square", "Sub"};
+static const char *const KIT_NAME[3] = {"House", "Latin", "Plain"};
 static const char *const LLEN_NAME[4] = {"1 bar", "2 bars", "4 bars", "8 bars"};
 static const char *const BSOUND_NAME[4] = {"Off", "Ocean", "Voice", "Noise"};
 static const char *const TIDE_NAME[5] = {"Round", "8 bars", "16 bars", "32 bars", "64 bars"};
@@ -171,6 +175,10 @@ void en_param_text(int i, int v, char *b)
         s = v ? "1/16" : "Free";
     else if (i == P_LWITH)
         s = v ? "Play" : "Rest";
+    else if (i == P_BSND)
+        s = (dance ? BSND_NAME_DANCE : BSND_NAME_AMB)[(unsigned)v < 3u ? v : 0];
+    else if (i == P_KIT)
+        s = KIT_NAME[(unsigned)v < 3u ? v : 0];
     if (i == P_PACE) {                           /* the pace: its tempo */
         itoa_s(en_pace_bpm(v), b);
         return;
@@ -676,11 +684,54 @@ static inline float blep_saw(float t, float dt)
     return y;
 }
 
+static inline float svf_bp(const float *c, float *st, float x, float *lp);
+
+/* ---------------------------------------------------- analog oscillators --- */
+/* BreatheFM: a saw without aliasing: the naive ramp, its jump at the wrap smoothed by a two-sample polynomial
+ * (PolyBLEP, Välimäki and Huovilainen's). t: the phase (0..1), dt: its step a sample. A pulse is a saw less itself
+ * half a turn on */
+static inline float blep(float t, float dt)
+{
+    if (t < dt) {
+        t /= dt;
+        return t + t - t * t - 1.0f;
+    }
+    if (t > 1.0f - dt) {
+        t = (t - 1.0f) / dt;
+        return t * t + t + t + 1.0f;
+    }
+    return 0.0f;
+}
+static inline float saw_bl(float t, float dt) { return 2.0f * t - 1.0f - blep(t, dt); }
+static inline float pulse_bl(float t, float dt)
+{
+    float t2 = t + 0.5f;
+    if (t2 >= 1.0f)
+        t2 -= 1.0f;
+    return 0.5f * (saw_bl(t, dt) - saw_bl(t2, dt));
+}
+
 /* ------------------------------------------------------------------ bass --- */
+/* Its sound, by the pace. Ambient: Drone (two saws a few cents apart, drifting, and the sub, through a low-pass that
+ * opens on the inhale), Fifths (the same and a saw at the fifth: a dub chord), Sine (the old pure bass). The dance
+ * paces: Saw and Square (a note on each off-beat, its filter snapping shut: a house bass), Sub (the sine, held) */
+enum { BS_DRONE, BS_FIFTHS, BS_SINE, BS_SAW, BS_SQUARE, BS_SUB };
 static struct {
     float ph, inc, note, target, amp;
+    float p1, p2, p3, drift, dv;                /* the saws' phases; their slow drift */
+    float nenv, fenv, ndec, s[2], c[4];         /* a dance note: its level, its filter's envelope; the filter */
     uint8_t midi_note, rest;                    /* rest: sitting this chord out */
 } bass;
+static int bass_sound(void)
+{
+    const unsigned v = (unsigned)par[P_BSND] < 3u ? (unsigned)par[P_BSND] : 0u;
+    return dance ? BS_SAW + (int)v : (int)v;
+}
+static void bass_hit(float vel)                 /* a dance bass note: on the off-beat */
+{
+    bass.nenv = vel;
+    bass.fenv = 1.0f;
+}
 static float bass_vol, glide_k = 1.0f / (0.25f * EN_SR);      /* glide_k: 1 / the glide's time in samples */
 
 /* ----------------------------------------------------------------- bells --- */
@@ -693,6 +744,8 @@ typedef struct {
     float zl;                                   /* the noise, low-passed (~300 Hz): air at the pitch, a hammer's thud */
     float rdec;                                 /* its release, once let go (a sample's multiplier) */
     uint8_t sus;                                /* it holds its level while held */
+    uint8_t an;                                 /* analog: 1 a saw, 2 two (0: FM) */
+    float p2, inc2, fe, fed, fbase, fen, fk, fs[2], fc[4];   /* analog: the second saw; the filter, its envelope */
     int32_t gate;                               /* samples it holds (an organ), then lets go; -1: it rings */
     int32_t wait;
     uint8_t on, note, loop, played;             /* played: from the keys (its own level, not Bells') */
@@ -907,26 +960,30 @@ static const int8_t LOOP_RAT[EN_NLOOP] = {0, 0, 1, -1};
  *   fast   a part of the note that fades quickly (a piano's first, louder decay), its share and t60
  *   attack its rise (0: the bells' own, by Tone), and gate: beats a garden note holds before letting go
  *   sus    1: it holds its level while its key is held (flute, organ); 0: it fades as it would
- *   damp   seconds it takes to stop once its key is let go (a piano's damper); 0: it rings on (a bell) */
+ *   damp   seconds it takes to stop once its key is let go (a piano's damper); 0: it rings on (a bell)
+ *   an     0: the FM voice above; 1: an analog one, a saw through a resonant low-pass; 2: two saws a little apart
+ *   fmul, fenv, fdec, fk   (analog) the filter: its floor (times the note), how far its envelope opens it (octaves),
+ *          how fast that closes (s), its damping (lower: more resonant) */
 enum { I_BELL, I_FLUTE, I_KALIMBA, I_HANDPAN, I_GLASS, I_PIANO, I_EPIANO, I_ORGAN, I_PLUCK, I_STAB, I_N };
 typedef struct {
     float ratio, idx, bright_s, ring, gain;
     float b_ratio, b_det, b_lvl, b_ring;
     float x_ratio, x_lvl, x_ring;
     float s_lvl, s_ms, breath, f_share, f_s, att_ms, gate, sus, damp;
+    float an, fmul, fenv, fdec, fk;
 } inst_t;
 static const inst_t INST[I_N] = {
     /*            ratio idx  bright ring gain   body: ratio det lvl ring  extra: ratio lvl ring  strike ms breath  fast  s  att gate */
-    /* Bell */    {0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.5f, 0.35f, 0.32f, 1.7f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
-    /* Flute */   {1.0f, 0.25f, 2.0f, 0.8f, 2.0f, 0.0f, 0.0f, 0.0f, 0.0f, 2.0f, 0.1f, 0.7f, 0.18f, 30.0f, 0.5f, 0.0f, 0.0f, 70.0f, 2.0f, 1.0f, 0.18f},
-    /* Kalimba */ {5.0f, 1.4f, 0.04f, 0.45f, 2.2f, 1.0f, 0.3f, 0.3f, 0.8f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
-    /* Handpan */ {2.0f, 0.35f, 0.3f, 1.3f, 1.34f, 2.0f, 0.3f, 0.35f, 0.8f, 3.0f, 0.16f, 0.45f, 0.1f, 8.0f, 0.0f, 0.0f, 0.0f, 3.0f, 0.0f, 0.0f, 0.0f},
-    /* Glass */   {3.5f, 0.9f, 1.4f, 1.3f, 1.8f, 2.0f, 0.6f, 0.3f, 1.2f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
-    /* Piano */   {1.0f, 2.0f, 0.4f, 1.1f, 1.5f, 1.0f, 0.8f, 0.55f, 1.25f, 2.003f, 0.22f, 0.5f, 0.35f, 6.0f, 0.0f, 0.45f, 0.7f, 1.5f, 0.0f, 0.0f, 0.35f},
-    /* E.Piano */ {14.0f, 0.9f, 0.05f, 1.0f, 0.95f, 1.0f, 0.6f, 0.95f, 1.0f, 2.0f, 0.12f, 0.4f, 0.0f, 0.0f, 0.0f, 0.3f, 0.9f, 1.0f, 0.0f, 0.0f, 0.3f},
-    /* Organ */   {2.0f, 0.15f, 9.0f, 9.0f, 0.88f, 2.0f, 0.0f, 0.7f, 9.0f, 3.0f, 0.45f, 9.0f, 0.25f, 3.0f, 0.0f, 0.0f, 0.0f, 4.0f, 0.9f, 1.0f, 0.1f},
-    /* Pluck */   {1.0f, 3.0f, 0.06f, 0.35f, 2.38f, 2.0f, 0.0f, 0.2f, 0.5f, 0.0f, 0.0f, 0.0f, 0.15f, 2.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.15f},
-    /* Stab */    {1.0f, 2.8f, 0.15f, 0.22f, 1.58f, 1.0f, 1.5f, 0.6f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 2.0f, 0.0f, 1.0f, 0.12f},
+    /* Bell */    {0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 0.5f, 0.35f, 0.32f, 1.7f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+    /* Flute */   {1.0f, 0.25f, 2.0f, 0.8f, 2.0f, 0.0f, 0.0f, 0.0f, 0.0f, 2.0f, 0.1f, 0.7f, 0.18f, 30.0f, 0.5f, 0.0f, 0.0f, 70.0f, 2.0f, 1.0f, 0.18f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+    /* Kalimba */ {5.0f, 1.4f, 0.04f, 0.45f, 2.2f, 1.0f, 0.3f, 0.3f, 0.8f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+    /* Handpan */ {2.0f, 0.35f, 0.3f, 1.3f, 1.34f, 2.0f, 0.3f, 0.35f, 0.8f, 3.0f, 0.16f, 0.45f, 0.1f, 8.0f, 0.0f, 0.0f, 0.0f, 3.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+    /* Glass */   {3.5f, 0.9f, 1.4f, 1.3f, 1.8f, 2.0f, 0.6f, 0.3f, 1.2f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+    /* Piano */   {1.0f, 2.0f, 0.4f, 1.1f, 1.5f, 1.0f, 0.8f, 0.55f, 1.25f, 2.003f, 0.22f, 0.5f, 0.35f, 6.0f, 0.0f, 0.45f, 0.7f, 1.5f, 0.0f, 0.0f, 0.35f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+    /* E.Piano */ {14.0f, 0.9f, 0.05f, 1.0f, 0.95f, 1.0f, 0.6f, 0.95f, 1.0f, 2.0f, 0.12f, 0.4f, 0.0f, 0.0f, 0.0f, 0.3f, 0.9f, 1.0f, 0.0f, 0.0f, 0.3f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+    /* Organ */   {2.0f, 0.15f, 9.0f, 9.0f, 0.88f, 2.0f, 0.0f, 0.7f, 9.0f, 3.0f, 0.45f, 9.0f, 0.25f, 3.0f, 0.0f, 0.0f, 0.0f, 4.0f, 0.9f, 1.0f, 0.1f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f},
+    /* Pluck */   {1.0f, 3.0f, 0.06f, 0.35f, 4.0f, 2.0f, 0.0f, 0.2f, 0.5f, 0.0f, 0.0f, 0.0f, 0.15f, 2.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.15f, 1.0f, 1.0f, 5.0f, 0.14f, 0.7f},
+    /* Stab */    {1.0f, 2.8f, 0.15f, 0.22f, 1.1f, 1.0f, 1.5f, 0.6f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 2.0f, 0.0f, 1.0f, 0.12f, 2.0f, 1.2f, 4.0f, 0.22f, 0.5f},
 };
 static const uint8_t INST_AMB[5] = {I_BELL, I_FLUTE, I_KALIMBA, I_HANDPAN, I_GLASS};
 static const uint8_t INST_DANCE[5] = {I_PIANO, I_EPIANO, I_ORGAN, I_PLUCK, I_STAB};
@@ -999,6 +1056,17 @@ static void bell_voice(int l, int n, float vel, int32_t wait)
     else                                        /* the garden: so many beats */
         v->gate = in->gate > 0.0f ? (int32_t)(in->gate * step_len * (dance ? 2.0f : 4.0f)) : -1;
     v->sus = in->sus > 0.0f && v->gate != -1;
+    v->an = (uint8_t)in->an;
+    if (v->an) {                                /* the analog voice: a saw (and its twin, 7 cents up) and the filter */
+        v->p2 = 0.37f;
+        v->inc2 = v->cinc * 1.0041f;
+        v->fe = 1.0f;
+        v->fed = fm_expf(-6.9f * 32.0f / (in->fdec * (0.6f + 0.8f * bt) * EN_SR));
+        v->fbase = mtof((float)n) * in->fmul;
+        v->fen = in->fenv * (0.5f + 0.5f * vel);
+        v->fk = in->fk;
+        v->fs[0] = v->fs[1] = 0.0f;
+    }
     v->rdec = fm_expf(-6.9f / ((in->damp > 0.0f ? in->damp : 0.12f) * EN_SR));
     v->rel = 1.0f;
     v->att = 0.0f;
@@ -1008,10 +1076,24 @@ static void bell_voice(int l, int n, float vel, int32_t wait)
     v->wait = wait;
     en_loop_glow[l] = 1.0f;
     midi(0x91, (uint32_t)n, (uint32_t)(vel * 110.0f));
-    if (id == I_STAB && !stab_inner) {          /* a stab: the fifth and the octave with it, one chord a key */
+    if (id == I_STAB && !stab_inner) {          /* a stab: its third and fifth from the scale, one chord a key */
+        const int rel = ((n - par[P_ROOT]) % 12 + 12) % 12;
+        int third = 4, fifth = 7, k;
+        for (k = 3; k <= 4; k++)                 /* the scale's third above the note (minor first) */
+            if (pool >> ((rel + k) % 12) & 1u) {
+                third = k;
+                break;
+            }
+        for (k = 7; k >= 6; k--)                 /* its fifth (a flat one only if the scale has no other) */
+            if (pool >> ((rel + k) % 12) & 1u) {
+                fifth = k;
+                break;
+            }
+        if (!(pool >> ((rel + fifth) % 12) & 1u) && pool >> ((rel + 8) % 12) & 1u)
+            fifth = 8;
         stab_inner = 1;
-        bell_voice((l + 1) % EN_NLOOP, n + 7, vel * 0.8f, wait);
-        bell_voice((l + 2) % EN_NLOOP, n + 12, vel * 0.6f, wait);
+        bell_voice((l + 1) % EN_NLOOP, n + third, vel * 0.8f, wait);
+        bell_voice((l + 2) % EN_NLOOP, n + fifth, vel * 0.75f, wait);
         stab_inner = 0;
     }
 }
@@ -1116,9 +1198,10 @@ static void drum_hit(int d, float vel, int off)  /* off: an off sixteenth, which
     }
 }
 
+static int32_t xd_wait_min(void);
 static int32_t drums_wait(void)                 /* samples to the next hit that waits; 0: none */
 {
-    int32_t m = 0;
+    int32_t m = xd_wait_min();
     int d;
     for (d = 0; d < EN_NDRUM; d++)
         if (drum[d].wait > 0 && (!m || drum[d].wait < m))
@@ -1136,8 +1219,95 @@ static void drums_wait_step(int32_t k)          /* k samples went by: hits whose
         }
 }
 
+static uint32_t sixteenth;                      /* the grid's count (tick, below) */
+/* the dance kits' other drums (BreatheFM): a clap, a shaker and two congas, beside the kick and the open hat. House:
+ * the clap on two and four, the shaker on every sixteenth of the track; Latin: the clap and the congas' tumbao; Plain:
+ * the kick and the hat alone. Mostly dry, as a groove's drums are */
+enum { XD_CLAP, XD_SHAKER, XD_CONGA_HI, XD_CONGA_LO, NXD };
+typedef struct {
+    float amp, adec, ph, inc, inc_end, e, s[2], pend;
+    int32_t t, wait;                            /* samples since the hit; until a hit that waits (half a step) */
+    uint8_t on;
+} xdrum_t;
+static xdrum_t xd[NXD];
+static float xd_c[2][4];                        /* the clap's band-pass, the shaker's low-pass (its high-pass is x - lp) */
+static const uint8_t XD_GM[NXD] = {39, 70, 62, 64};   /* GM: hand clap, maracas, mute hi conga, low conga */
+static const uint16_t CONGA_HI = 0x4C48u, CONGA_LO = 0x8080u;   /* the bar's sixteenths: tumbao, a slap and an open
+                                                                 * tone */
+static void xd_fire(int d, float vel)
+{
+    xdrum_t *v = &xd[d];
+    v->on = 1;
+    v->amp = vel;
+    v->t = 0;
+    v->e = 1.0f;
+    switch (d) {
+    case XD_CLAP: v->adec = fm_expf(-6.9f / (0.004f * EN_SR)); break;   /* the bursts' (the tail's after) */
+    case XD_SHAKER: v->adec = fm_expf(-6.9f / (0.05f * EN_SR)); break;
+    default: {
+        const float f = d == XD_CONGA_HI ? 330.0f : 215.0f;
+        v->inc = f * 1.5f * (1.0f / EN_SR);
+        v->inc_end = f * (1.0f / EN_SR);
+        v->ph = 0.0f;
+        v->adec = fm_expf(-6.9f / ((d == XD_CONGA_HI ? 0.16f : 0.26f) * EN_SR));
+        break;
+    }
+    }
+    midi(0x99, XD_GM[d], (uint32_t)(vel * 100.0f));
+    midi(0x89, XD_GM[d], 0);
+}
+static void xd_hit(int d, float vel, int32_t wait)
+{
+    if (wait > 0) {
+        xd[d].wait = wait;
+        xd[d].pend = vel;
+    } else {
+        xd_fire(d, vel);
+    }
+}
+static int32_t xd_wait_min(void)
+{
+    int32_t m = 0;
+    int d;
+    for (d = 0; d < NXD; d++)
+        if (xd[d].wait > 0 && (!m || xd[d].wait < m))
+            m = xd[d].wait;
+    return m;
+}
+static void xd_wait_step(int32_t k)
+{
+    int d;
+    for (d = 0; d < NXD; d++)
+        if (xd[d].wait > 0 && (xd[d].wait -= k) <= 0) {
+            xd[d].wait = 0;
+            xd_fire(d, xd[d].pend);
+        }
+}
+static void xd_step(float pa)                   /* a step at the dance paces (the track's eighth): the kit's hits in it */
+{
+    const int kit = (unsigned)par[P_KIT] < 3u ? par[P_KIT] : 0;
+    const uint32_t s16 = (sixteenth & 7u) * 2u;  /* the track's sixteenth this step starts on (of 16 a bar) */
+    const int32_t half = (int32_t)(step_len * 0.5f);
+    if (kit == 2)
+        return;
+    if (s16 == 4u || s16 == 12u)                 /* two and four */
+        xd_hit(XD_CLAP, (0.8f + 0.1f * frand()) * pa, 0);
+    if (kit == 0) {                             /* the shaker: every sixteenth, the off ones stronger */
+        xd_hit(XD_SHAKER, (0.3f + 0.08f * frand()) * pa, 0);
+        xd_hit(XD_SHAKER, (0.5f + 0.1f * frand()) * pa, half);
+    } else {
+        int i;
+        for (i = 0; i < 2; i++) {
+            const uint32_t b = 1u << (s16 + (uint32_t)i);
+            if (CONGA_HI & b)
+                xd_hit(XD_CONGA_HI, (0.55f + 0.2f * frand()) * pa, i ? half : 0);
+            if (CONGA_LO & b)
+                xd_hit(XD_CONGA_LO, (0.7f + 0.15f * frand()) * pa, i ? half : 0);
+        }
+    }
+}
+
 /* the grid: one call a sixteenth (MIDI clock: 6 ticks) */
-static uint32_t sixteenth;
 static int lr_garden_rests(void);
 static void tick(void)
 {
@@ -1159,7 +1329,10 @@ static void tick(void)
                 drum_hit(0, (0.9f + 0.1f * frand()) * pa, 0);
             else
                 drum_hit(2, (0.55f + 0.15f * frand()) * pa, 1);
+            xd_step(pa);
         }
+        if (sixteenth & 1u && bg_rhythm && !bass.rest && (bass_sound() == BS_SAW || bass_sound() == BS_SQUARE))
+            bass_hit(0.85f + 0.15f * frand());   /* the house bass: on the off-beat (it plays through the drums' rests) */
     }
     for (d = 0; d < EN_NDRUM && !dance; d++) {
         if (drum_pat[d] >> drum_pos[d] & 1u && !pulse_rest && bg_rhythm)
@@ -2115,6 +2288,7 @@ static void render_pad(uint32_t n)
 static void render_bass(uint32_t n)
 {
     uint32_t j;
+    const int snd = bass_sound();
     const float g = bass_vol * 0.42f, tgt = en_playing && !bass.rest ? 1.0f : 0.0f,
                 rate = tgt > 0.0f ? 1.0f / (2.5f * EN_SR) : 1.0f / (4.0f * EN_SR);
     float ph = bass.ph, amp = bass.amp, inc;
@@ -2128,21 +2302,94 @@ static void render_bass(uint32_t n)
     const float bdrive = 1.3f + (bg_lv >= 0.0f ? 0.7f * fm_clampf(bg_lv, 0.0f, 1.0f) : 0.35f),
                 bnorm = 1.15f * (27.0f + 9.0f * bdrive * bdrive) / (bdrive * (27.0f + bdrive * bdrive));   /* the peak
                                                                                                    * kept */
-    for (j = 0; j < n; j++) {
-        float x = sine(ph) * 0.75f + sine(ph * 0.5f + 0.25f) * 0.45f + sine(ph * 2.0f) * 0.12f;
-        {                                       /* warmth: soft saturation (tanh's Pade), more on the inhale */
-            const float y = fm_clampf(x * bdrive, -3.0f, 3.0f), y2 = y * y;
-            x = y * (27.0f + y2) / (27.0f + 9.0f * y2) * bnorm;
+    if (snd == BS_DRONE || snd == BS_FIFTHS) {  /* the drone: saws and the sub, the filter breathing */
+        const float lv = bg_lv >= 0.0f ? fm_clampf(bg_lv, 0.0f, 1.0f) : 0.5f;
+        float d1, d2, p1 = bass.p1, p2 = bass.p2, p3 = bass.p3, l5 = snd == BS_FIFTHS ? 0.6f : 0.0f;
+        bass.dv += (frand() - 0.5f) * 0.0004f;  /* the drift: a slow random walk, a few cents */
+        bass.dv *= 0.995f;
+        bass.drift = fm_clampf(bass.drift + bass.dv, -1.0f, 1.0f);
+        d1 = 1.0f + 0.0046f + 0.0018f * bass.drift;   /* about +8 cents, and -8 */
+        d2 = 1.0f - 0.0046f + 0.0012f * bass.drift;
+        svf_coefs(bass.c, fm_clampf(mtof(bass.note) * (1.6f + 3.2f * lv * lv), 40.0f, 3000.0f), 0.9f);
+        for (j = 0; j < n; j++) {
+            float lp, x = 0.32f * (saw_bl(p1, inc * d1) + saw_bl(p2, inc * d2));
+            if (l5 > 0.0f)
+                x += l5 * 0.32f * saw_bl(p3, inc * 1.4983f);
+            svf_bp(bass.c, bass.s, x, &lp);
+            x = lp * 1.4f + sine(ph * 0.5f + 0.25f) * 0.5f;   /* the sub, an octave down */
+            {
+                const float y = fm_clampf(x * bdrive, -3.0f, 3.0f), y2 = y * y;
+                x = y * (27.0f + y2) / (27.0f + 9.0f * y2) * bnorm;
+            }
+            p1 += inc * d1;
+            p2 += inc * d2;
+            p3 += inc * 1.4983f;
+            p1 -= (float)(int)p1;
+            p2 -= (float)(int)p2;
+            p3 -= (float)(int)p3;
+            ph += inc;
+            if (ph >= 2.0f)
+                ph -= 2.0f;
+            amp += (tgt - amp) * rate;
+            x *= amp * g;
+            mixl[j] += x;
+            mixr[j] += x;
+            rsend[j] += x * 0.15f;               /* a little room: a drone, not a line */
         }
-        ph += inc;
-        if (ph >= 2.0f)                          /* two turns: the sub-octave's period */
-            ph -= 2.0f;
-        amp += (tgt - amp) * rate;
-        x *= amp * g;
-        mixl[j] += x;
-        mixr[j] += x;
-        rsend[j] += x * 0.08f;
+        bass.p1 = p1;
+        bass.p2 = p2;
+        bass.p3 = p3;
+    } else if (snd == BS_SAW || snd == BS_SQUARE) {   /* the house bass: an off-beat note, the filter snapping */
+        float p1 = bass.p1, ne = bass.nenv, fe = bass.fenv;
+        const float nd = fm_expf(-6.9f / (0.32f * EN_SR)), fd = fm_expf(-6.9f * 32.0f / (0.13f * EN_SR)),
+                    k = snd == BS_SAW ? 0.55f : 0.9f, f0 = mtof(bass.note);
+        for (j = 0; j < n; j++) {
+            float lp, x;
+            if (!(j & 31u)) {
+                svf_coefs(bass.c, fm_clampf(f0 * 1.3f * fm_exp2f(3.4f * fe), 30.0f, 6000.0f), k);
+                fe *= fd;
+            }
+            x = snd == BS_SAW ? saw_bl(p1, inc) : 1.4f * pulse_bl(p1, inc);
+            svf_bp(bass.c, bass.s, x, &lp);
+            x = (lp * 0.9f + sine(ph * 0.5f + 0.25f) * 0.55f) * ne;
+            {
+                const float y = fm_clampf(x * 1.6f, -3.0f, 3.0f), y2 = y * y;
+                x = y * (27.0f + y2) / (27.0f + 9.0f * y2) * 0.85f;
+            }
+            p1 += inc;
+            p1 -= (float)(int)p1;
+            ph += inc;
+            if (ph >= 2.0f)
+                ph -= 2.0f;
+            ne *= nd;
+            amp += (tgt - amp) * rate;
+            x *= amp * g * 2.4f;
+            mixl[j] += x;
+            mixr[j] += x;
+            rsend[j] += x * 0.02f;               /* dry: the groove's */
+        }
+        bass.p1 = p1;
+        bass.nenv = ne < 1e-6f ? 0.0f : ne;
+        bass.fenv = fe < 1e-6f ? 0.0f : fe;
+    } else {                                    /* Sine (ambient) and Sub (the dance paces): the pure bass, held */
+        for (j = 0; j < n; j++) {
+            float x = sine(ph) * 0.75f + sine(ph * 0.5f + 0.25f) * 0.45f + sine(ph * 2.0f) * 0.12f;
+            {                                   /* warmth: soft saturation (tanh's Pade), more on the inhale */
+                const float y = fm_clampf(x * bdrive, -3.0f, 3.0f), y2 = y * y;
+                x = y * (27.0f + y2) / (27.0f + 9.0f * y2) * bnorm;
+            }
+            ph += inc;
+            if (ph >= 2.0f)                      /* two turns: the sub-octave's period */
+                ph -= 2.0f;
+            amp += (tgt - amp) * rate;
+            x *= amp * g;
+            mixl[j] += x;
+            mixr[j] += x;
+            rsend[j] += x * (dance ? 0.02f : 0.08f);
+        }
     }
+    bass.s[0] = fm_flush(bass.s[0]);
+    bass.s[1] = fm_flush(bass.s[1]);
     bass.ph = ph;
     bass.amp = amp;
     en_bass_level = amp;
@@ -2151,7 +2398,6 @@ static void render_bass(uint32_t n)
 /* the bells' sympathetic strings (BreatheFM): two resonators tuned to the key's root and its fifth, two and three
  * octaves up, that ring on whatever the bells play near them, as a sitar's or a piano's open strings do: a halo in the
  * key, mostly into the room */
-static inline float svf_bp(const float *c, float *st, float x, float *lp);
 static float bring[BLK], sym_s[4], sym_c[2][4];
 static int sym_root = -1, sym_live;            /* sym_live: chunks since a bell last fed it, while it rings */
 static void render_sym(uint32_t n)
@@ -2216,6 +2462,39 @@ static void render_bells(uint32_t n)
             }
             const float rdec = v->gate == 0 ? v->rdec : 1.0f;
             const float adec = v->sus && v->gate > 0 ? 1.0f : v->adec;   /* held: a flute or an organ keeps its level */
+            if (v->an) {                         /* analog: saws through the low-pass, its envelope closing */
+                float p2 = v->p2, fe = v->fe;
+                const float k = gv, twin = v->an == 2 ? 1.0f : 0.0f;
+                for (; j < n; j++) {
+                    float lp, x;
+                    if (!(j & 31u)) {
+                        svf_coefs(v->fc, fm_clampf(v->fbase * fm_exp2f(v->fen * fe), 30.0f, 15000.0f), v->fk);
+                        fe *= v->fed;
+                    }
+                    x = saw_bl(cph, v->cinc) + twin * saw_bl(p2, v->inc2);
+                    svf_bp(v->fc, v->fs, x * (twin > 0.0f ? 0.5f : 0.8f), &lp);
+                    x = lp * (amp + amp2) * att * k * rel;
+                    mixl[j] += x * v->gl;
+                    mixr[j] += x * v->gr;
+                    rsend[j] += x * 0.35f;
+                    esend[j] += x * 0.4f;
+                    cph += v->cinc;
+                    if (cph >= 1.0f)
+                        cph -= 1.0f;
+                    p2 += v->inc2;
+                    if (p2 >= 1.0f)
+                        p2 -= 1.0f;
+                    amp *= adec;
+                    amp2 *= v->adec2;
+                    att += (1.0f - att) * ar;
+                    rel *= rdec;
+                }
+                v->p2 = p2;
+                v->fe = fe < 1e-6f ? 0.0f : fe;
+                v->fs[0] = fm_flush(v->fs[0]);
+                v->fs[1] = fm_flush(v->fs[1]);
+                bamp = 0.0f;
+            }
             if (!extra && !noisy && amp2 == 0.0f && v->gate < 0) {   /* a plain FM pair and its body: the quick way */
                 (void)adec;
                 const float k = gv * rel;
@@ -2389,6 +2668,75 @@ static void render_drums(uint32_t n)
     render_hat(&drum[2], n, g * 0.14f, 1.0f, 0.7f);   /* open: a little left */
 }
 
+static void render_xdrums(uint32_t n)
+{
+    uint32_t j;
+    const float g = pulse_vol * 1.1f;
+    xdrum_t *v;
+    int d;
+    if (!xd_c[0][0] && !xd_c[0][1]) {
+        svf_coefs(xd_c[0], 1150.0f, 0.9f);
+        svf_coefs(xd_c[1], 5200.0f, 1.2f);
+    }
+    v = &xd[XD_CLAP];                           /* three bursts 8 ms apart, then a tail */
+    if (v->on) {
+        const float td = fm_expf(-6.9f / (0.14f * EN_SR));
+        const int32_t b8 = (int32_t)(0.008f * EN_SR);
+        for (j = 0; j < n; j++) {
+            float lp, x = svf_bp(xd_c[0], v->s, bnoise(), &lp);
+            if (v->t == b8 || v->t == 2 * b8)
+                v->e = 1.0f;
+            else if (v->t == 3 * b8)
+                v->e = 0.7f;
+            x *= v->e * v->amp * g * 2.4f;
+            v->e *= v->t >= 3 * b8 ? td : v->adec;
+            v->t++;
+            mixl[j] += x;
+            mixr[j] += x;
+            rsend[j] += x * 0.12f;
+        }
+        v->on = v->t < 3 * b8 || v->e > 0.0005f;
+    }
+    v = &xd[XD_SHAKER];                         /* high noise, a quick rise */
+    if (v->on) {
+        for (j = 0; j < n; j++) {
+            float lp, z = bnoise(), x;
+            svf_bp(xd_c[1], v->s, z, &lp);
+            x = (z - lp) * v->e * v->amp * g * 0.9f * fm_minf((float)v->t * (1.0f / 150.0f), 1.0f);
+            v->e *= v->adec;
+            v->t++;
+            mixl[j] += x * 0.6f;
+            mixr[j] += x;
+            rsend[j] += x * 0.05f;
+        }
+        v->on = v->e > 0.0005f;
+    }
+    for (d = XD_CONGA_HI; d <= XD_CONGA_LO; d++) {   /* a skin: a sine falling into its note, a slap of noise */
+        v = &xd[d];
+        if (!v->on)
+            continue;
+        for (j = 0; j < n; j++) {
+            float x = (sine(v->ph) + bnoise() * (v->t < 90 ? 0.25f : 0.0f)) * v->e * v->amp * g * 0.5f;
+            v->ph += v->inc;
+            if (v->ph >= 1.0f)
+                v->ph -= 1.0f;
+            v->inc += (v->inc_end - v->inc) * 0.003f;
+            v->e *= v->adec;
+            v->t++;
+            mixl[j] += x * (d == XD_CONGA_HI ? 1.0f : 0.6f);
+            mixr[j] += x * (d == XD_CONGA_HI ? 0.6f : 1.0f);
+            rsend[j] += x * 0.08f;
+        }
+        v->on = v->e > 0.0005f;
+    }
+    for (d = 0; d < NXD; d++) {
+        xd[d].s[0] = fm_flush(xd[d].s[0]);
+        xd[d].s[1] = fm_flush(xd[d].s[1]);
+        if (!xd[d].on)
+            xd[d].e = 0.0f;
+    }
+}
+
 static void render_breath(uint32_t n);
 /* ------------------------------------------------------------------ binaural --- */
 /* Two pure tones, the carrier in the left ear and the carrier plus the beat in the right: in headphones the beat is
@@ -2448,6 +2796,8 @@ static void render_chunk(int32_t *out, uint32_t n, float gain)
     render_bells(n);
     render_sym(n);
     render_drums(n);
+    if (dance)
+        render_xdrums(n);
     render_breath(n);
     render_binaural(n);
     gain *= tide_music;
@@ -2858,6 +3208,7 @@ void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
         control(k);
         render_chunk(out, k, gain);
         drums_wait_step((int32_t)k);
+        xd_wait_step((int32_t)k);
         out += 2 * k;
         n -= k;
     }

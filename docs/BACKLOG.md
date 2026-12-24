@@ -39,11 +39,14 @@ Changes agreed but held, to batch with the next round of feedback.
 
 ### Groove sounds, after HYP-1 (agreed 2026-12-24; our own code: HYP-1 is GPL-3.0-only)
 
-12. **An analog voice for the dance instruments:** band-limited (PolyBLEP) saw and pulse oscillators, one resonant
+12. ~~An analog voice for the dance instruments~~ (done 2026-12-24: Pluck and Stab; a Supersaw still to place).
+    Was: **An analog voice for the dance instruments:** band-limited (PolyBLEP) saw and pulse oscillators, one resonant
     filter with an envelope on the bus. A real house Stab (saw chords through one shared filter), a saw Pluck, a
     Supersaw.
-13. **Bass at the dance paces:** saw + sub and a deep-house square, the filter opening on each kick.
-14. **Drums at the dance paces:** a clap and a perc (conga or shaker), a "House" kit setting.
+13. ~~Bass sounds~~ (done 2026-12-24: Drone, Fifths, Sine / Saw, Square, Sub; the kick link not yet).
+    Was: **Bass at the dance paces:** saw + sub and a deep-house square, the filter opening on each kick.
+14. ~~Drums~~ (done 2026-12-24: Kit House, Latin, Plain).
+    Was: **Drums at the dance paces:** a clap and a perc (conga or shaker), a "House" kit setting.
 15. **Kick links:** the kick opening the bass's and the stabs' filters for a moment.
 Measure each on the heaviest settings before the next.
 

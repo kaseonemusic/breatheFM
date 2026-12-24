@@ -187,6 +187,36 @@ typedef struct {
     lrec_bg_t loop[NPIECES];
 } project_bg_t;
 
+/* BreatheFM with held notes, before the bass's sound and the kit ("BH", 56 settings): all of it, the two new at their
+ * defaults (the piece's recipe would give the same) */
+typedef struct {
+    uint32_t magic, format;
+    int16_t par[V56_NPARAMS];
+    uint16_t pool;
+    uint8_t leds, piece, rsv0[2];
+    slot_v56_t slot[NPIECES];
+    uint8_t rsv[16];
+    en_lrec_t loop[NPIECES];
+} project_bh56_t;
+
+static void from_bh56(const project_bh56_t *o)
+{
+    int i, p;
+    proj.magic = PROJ_MAGIC;
+    proj.format = PROJ_FORMAT;
+    proj.pool = o->pool;
+    proj.leds = o->leds;
+    proj.piece = o->piece < NPIECES ? o->piece : 0;
+    for (p = 0; p < P_NPARAMS; p++)
+        proj.par[p] = p < V56_NPARAMS ? o->par[p] : en_param_info(p)->def;
+    for (i = 0; i < NPIECES; i++) {
+        for (p = 0; p < P_NPARAMS; p++)
+            proj.slot[i].par[p] = p < V56_NPARAMS ? o->slot[i].par[p] : en_param_info(p)->def;
+        proj.slot[i].pool = o->slot[i].pool;
+        proj.loop[i] = o->loop[i];
+    }
+}
+
 static void from_bg(const project_bg_t *o)
 {
     int i, k, p;
@@ -196,10 +226,10 @@ static void from_bg(const project_bg_t *o)
     proj.leds = o->leds;
     proj.piece = o->piece < NPIECES ? o->piece : 0;
     for (p = 0; p < P_NPARAMS; p++)
-        proj.par[p] = o->par[p];
+        proj.par[p] = p < V56_NPARAMS ? o->par[p] : en_param_info(p)->def;
     for (i = 0; i < NPIECES; i++) {
         for (p = 0; p < P_NPARAMS; p++)
-            proj.slot[i].par[p] = o->slot[i].par[p];
+            proj.slot[i].par[p] = p < V56_NPARAMS ? o->slot[i].par[p] : en_param_info(p)->def;
         proj.slot[i].pool = o->slot[i].pool;
         proj.loop[i].n = o->loop[i].n <= EN_LREC_MAX ? o->loop[i].n : 0;
         for (k = 0; k < proj.loop[i].n; k++)
@@ -216,10 +246,10 @@ static void from_v56(const project_v56_t *o)
     proj.leds = o->leds;
     proj.piece = o->piece < NPIECES ? o->piece : 0;
     for (p = 0; p < P_NPARAMS; p++)
-        proj.par[p] = o->par[p];
+        proj.par[p] = p < V56_NPARAMS ? o->par[p] : en_param_info(p)->def;
     for (i = 0; i < NPIECES; i++) {
         for (p = 0; p < P_NPARAMS; p++)
-            proj.slot[i].par[p] = o->slot[i].par[p];
+            proj.slot[i].par[p] = p < V56_NPARAMS ? o->slot[i].par[p] : en_param_info(p)->def;
         proj.slot[i].pool = o->slot[i].pool;
     }
     memset(proj.loop, 0, sizeof proj.loop);
@@ -236,6 +266,7 @@ int project_load(void)
         project_v53_t v53;
         project_v56_t v56;
         project_bg_t bg;
+        project_bh56_t bh56;
     } buf;
     int n;
     memset(&buf, 0, sizeof buf);
@@ -248,6 +279,8 @@ int project_load(void)
         from_v56(&buf.v56);
     else if (n >= 8 && buf.now.magic == PROJ_MAGIC && buf.now.format == (0x42470000u | V56_NPARAMS))
         from_bg(&buf.bg);
+    else if (n >= 8 && buf.now.magic == PROJ_MAGIC && buf.now.format == (0x42480000u | V56_NPARAMS))
+        from_bh56(&buf.bh56);
     else
         proj = buf.now;
     {

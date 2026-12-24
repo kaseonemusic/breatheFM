@@ -1,0 +1,13 @@
+# a project saved by the held-notes build (56 settings, a loop a preset) loads with its settings and loops kept;
+# the bass's sound and the kit at their defaults (Drone or Saw, House)
+wait 300
+par 34 40                # Breath level
+storebh56 12
+reboot
+wait 300
+expect par50 12
+expect par34 40
+expect par56 0
+expect par57 0
+expect lrnotes 1
+expect lrlen0 4

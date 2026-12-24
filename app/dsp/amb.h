@@ -71,6 +71,8 @@ enum {
                                                        * (the breath ducked on each beat); Endless: morph every so many rounds */
     P_LLEN, P_LSNAP, P_LWITH,                         /* the recorded loop (the dance paces): its length (1, 2, 4, 8 bars), snap
                                                        * (free or sixteenths), and whether the garden's bells play with it */
+    P_BSND, P_KIT,                                    /* the bass's sound (a list by the pace) and the dance paces' drum kit:
+                                                       * a piece's, though they sit past the player's */
     P_NPARAMS
 };
 typedef struct {
@@ -151,7 +153,8 @@ extern volatile float en_pad_amp[EN_NPAD];     /* and how loud */
 
 /* the Breath Grid (breathgrid.h): where the session is, and the breath's level (-1: the pad breathes free) */
 #define EN_NPIECE_PARAMS P_SESSION              /* the pieces' recipes stop here; the Breath Grid's are the player's */
-#define EN_PLAYER_PAR(p) ((p) == P_TUNE || (p) == P_MIDI || (p) == P_TEMPO || (p) >= EN_NPIECE_PARAMS)
+#define EN_PLAYER_PAR(p) \
+    ((p) == P_TUNE || (p) == P_MIDI || (p) == P_TEMPO || ((p) >= EN_NPIECE_PARAMS && (p) != P_BSND && (p) != P_KIT))
                                                /* the player's, kept when the piece changes: BreatheFM's breath and its tempo */
 extern volatile float en_bin_beat;
 #define EN_NPACE 16

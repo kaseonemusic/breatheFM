@@ -46,7 +46,7 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {P_PACE, P_EVOLVE, P_MOTION, P_DRIFT},
     {P_PAD, P_SWELL, P_BRIGHT, P_PADTONE},
     {P_BELLS, P_DENSITY, P_BTONE, P_BINST},
-    {P_BASS, P_BASSOCT, P_GLIDE, P_FIFTH},
+    {P_BASS, P_BSND, P_BASSOCT, P_GLIDE},
     {P_PULSE, P_HITS, P_SWING, K_HATS},
     {P_ECHO, P_ETIME, P_REVERB, P_SIZE},
     {P_ROOT, P_TUNE, P_MIDI, K_LEDS},
@@ -61,7 +61,7 @@ static const char *const KNOB_LABEL[NVIEWS][4] = {
     {"Pace", "Evolve", "Motion", "Drift"},
     {"Level", "Swell", "Bright", "Colour"},
     {"Level", "Density", "Tone", "Sound"},
-    {"Level", "Octave", "Glide", "Fifth"},
+    {"Level", "Sound", "Octave", "Glide"},
     {"Level", "Hits", "Swing", "Hats"},
     {"Echo", "Echo time", "Reverb", "Size"},
     {"Root", "Tune", "MIDI out", "Lights"},
@@ -79,12 +79,16 @@ static int vknob(int v, int i)
 {
     if (v == V_JOURNEY && i == 1 && proj.par[P_SESSION] == BG_ENDLESS)
         return P_EVERY;                          /* Endless: morph every so many rounds (it always morphs) */
+    if (v == V_PULSE && i == 1 && proj.par[P_PACE] >= 8)
+        return P_KIT;                            /* the dance paces: the kit (Hits shapes the ambient patterns) */
     return v == V_BREATH && bg_template(proj.par[P_SESSION]) ? SESSION_KNOB[i] : VIEW_KNOB[v][i];
 }
 static const char *vlabel(int v, int i)
 {
     if (v == V_JOURNEY && i == 1 && proj.par[P_SESSION] == BG_ENDLESS)
         return "Every";
+    if (v == V_PULSE && i == 1 && proj.par[P_PACE] >= 8)
+        return "Kit";
     return v == V_BREATH && bg_template(proj.par[P_SESSION]) ? SESSION_LABEL[i] : KNOB_LABEL[v][i];
 }
 
@@ -1141,8 +1145,8 @@ static int help_lines(int b, const char *l[HELP_LINES])
             L(" ROUNDS, MORPH, SHAPE");
         }
         break;
-    case B_LFO: L("THE BASS"); L("LEVEL, OCTAVE, GLIDE, FIFTH"); break;
-    case B_SEQ: L("THE PULSE"); L("LEVEL, HITS, SWING, HATS"); break;
+    case B_LFO: L("THE BASS"); L("LEVEL, SOUND, OCTAVE, GLIDE"); L(" SOUND: DRONE, FIFTHS, SINE"); L(" (DANCE: SAW, SQUARE, SUB)"); break;
+    case B_SEQ: L("THE PULSE"); L("LEVEL, HITS, SWING, HATS"); L(" DANCE PACES: HITS IS KIT:"); L(" HOUSE, LATIN, PLAIN"); break;
     case B_FX: L("THE SPACE: ECHO, ECHO TIME,"); L(" REVERB, SIZE"); L("AGAIN: BINAURAL"); break;
     case B_GLO: L("SETUP: ROOT, TUNE,"); L(" MIDI OUT, LIGHTS"); L("AGAIN: THE TIDE"); L("HELD + A KEY: SCALE NOTE"); break;
     case B_EDIT: L("THE NEXT CHORD,"); L("ON THE NEXT BAR"); break;

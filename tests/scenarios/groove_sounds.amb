@@ -1,0 +1,24 @@
+# the bass's sounds and the kit: at the dance paces the House kit claps on two and four and shakes on every sixteenth,
+# Latin plays its congas, and the Saw bass plays on the off-beat; Pulse's second knob is the Kit there
+wait 300
+par 50 12                # Pace 120
+par 3 60
+tap PLAY
+tap SEQ
+wait 100
+expect view 4
+spin K2 1                # Kit: House -> Latin
+expect par57 1
+spin K2 -1
+expect par57 0
+out
+wait 2100
+expect_out USB 89 27 00  # the clap (GM 39): its note-off
+expect_out USB 89 46 00  # the shaker (GM 70)
+expect_no_out USB 89 3E 00   # no congas in House
+spin K2 1                # Latin: the congas, no shaker (once the last waiting shaker hit is out)
+wait 300
+out
+wait 2100
+expect_out USB 89 3E 00
+expect_no_out USB 89 46 00

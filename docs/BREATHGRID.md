@@ -250,6 +250,22 @@ Notes now last as long as their key (the panel's keys, or a MIDI keyboard's note
 
 Not yet (planned): dry drums and bass at the dance paces; per-instrument effects.
 
+## Groove sounds and the drone (December 24)
+
+- **The bass's Sound** (the Bass page's second knob; Fifth leaves the page, its setting kept). Ambient paces: **Drone**
+  (two band-limited saws 8 cents apart, drifting, and the sub, through a low-pass that opens on the inhale; a little
+  more room), **Fifths** (the same, a saw at the fifth beside: a dub chord), **Sine** (the old bass). Dance paces:
+  **Saw** and **Square** (a note on each off-beat, the filter's envelope snapping shut, dry), **Sub** (the old sine,
+  held). Levels matched to the old bass within 0.5 dB (ambient); the off-beat basses a little under the held Sub.
+- **Analog voice** for the dance list's **Pluck** (a saw, its low-pass opening 5 octaves and closing in 0.14 s) and
+  **Stab** (two saws 7 cents apart, a resonant low-pass). The Stab's chord is now its scale's third and fifth (minor or
+  major as the key has it). Saws are band-limited (our own PolyBLEP).
+- **Kit** (the Pulse page's second knob at the dance paces): **House** (the clap on two and four, a shaker on every
+  sixteenth of the track, the off ones stronger), **Latin** (the clap and two congas in a tumbao), **Plain** (the kick
+  and open hat alone). The new drums are mostly dry. MIDI out: clap 39, shaker 70, congas 62 and 64 (channel 10).
+- Cost (instructions, the heaviest settings): ambient +1.6%, dance with Stab, Saw and House about the same as before.
+- Saves from the held-notes build carry over (the two new settings at their defaults: Drone or Saw, House).
+
 ## Not yet
 
 - The drone and binaural layer, RISE phases, mood and energy: milestone 3.

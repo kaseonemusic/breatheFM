@@ -87,6 +87,29 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
         batt_host = (int8_t)(strcmp(a, "off") ? atoi(a) : -2);
         return 1;
     }
+    if (!strcmp(cmd, "storebh56")) {            /* storebh56 N: as the held-notes build wrote it (56 settings), Pace N */
+        static project_bh56_t o;
+        int i, k;
+        memset(&o, 0, sizeof o);
+        o.magic = PROJ_MAGIC;
+        o.format = 0x42480000u | V56_NPARAMS;
+        for (k = 0; k < V56_NPARAMS; k++)
+            o.par[k] = proj.par[k];
+        o.par[P_PACE] = (int16_t)atoi(a);
+        o.pool = proj.pool;
+        o.leds = proj.leds;
+        o.piece = proj.piece;
+        for (i = 0; i < NPIECES; i++) {
+            for (k = 0; k < V56_NPARAMS; k++)
+                o.slot[i].par[k] = proj.slot[i].par[k];
+            o.slot[i].pool = proj.slot[i].pool;
+            o.loop[i] = proj.loop[i];
+        }
+        o.loop[o.piece].n = 1;
+        o.loop[o.piece].ev[0] = LN_MAKE(24u, 65u, 100u, 4u);
+        plat_store_save(OBJ_PROJ, &o, sizeof o);
+        return 1;
+    }
     if (!strcmp(cmd, "storev53")) {             /* storev53 N: the project as BreatheFM before the loop wrote it, Pace N */
         static project_v53_t o;
         int i, k;
