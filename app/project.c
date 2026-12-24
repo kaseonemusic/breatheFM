@@ -266,6 +266,39 @@ static void from_bh58(const project_bh58_t *o)
     }
 }
 
+/* BreatheFM with the noise and Snap in, the loops apart ("BI", 71 settings): all of it, the envelopes at their
+ * defaults (as it sounded) */
+#define V71_NPARAMS 71
+typedef struct {
+    int16_t par[V71_NPARAMS];
+    uint16_t pool;
+} slot_v71_t;
+typedef struct {
+    uint32_t magic, format;
+    int16_t par[V71_NPARAMS];
+    uint16_t pool;
+    uint8_t leds, piece, rsv0[2];
+    slot_v71_t slot[NPIECES];
+    uint8_t rsv[16];
+} project_bi71_t;
+
+static void from_bi71(const project_bi71_t *o)
+{
+    int i, p;
+    proj.magic = PROJ_MAGIC;
+    proj.format = PROJ_FORMAT;
+    proj.pool = o->pool;
+    proj.leds = o->leds;
+    proj.piece = o->piece < NPIECES ? o->piece : 0;
+    for (p = 0; p < P_NPARAMS; p++)
+        proj.par[p] = p < V71_NPARAMS ? o->par[p] : en_param_info(p)->def;
+    for (i = 0; i < NPIECES; i++) {
+        for (p = 0; p < P_NPARAMS; p++)
+            proj.slot[i].par[p] = p < V71_NPARAMS ? o->slot[i].par[p] : en_param_info(p)->def;
+        proj.slot[i].pool = o->slot[i].pool;
+    }
+}
+
 static void from_bg(const project_bg_t *o)
 {
     int i, k, p;
@@ -317,6 +350,7 @@ int project_load(void)
         project_bg_t bg;
         project_bh56_t bh56;
         project_bh58_t bh58;
+        project_bi71_t bi71;
     } buf;
     int n;
     memset(&buf, 0, sizeof buf);
@@ -334,7 +368,11 @@ int project_load(void)
     else if (n >= 8 && buf.now.magic == PROJ_MAGIC && buf.now.format == (0x42480000u | V58_NPARAMS))
         from_bh58(&buf.bh58);
     else {
-        proj = buf.now;
+        const int bi71 = n >= 8 && buf.now.magic == PROJ_MAGIC && buf.now.format == (0x42490000u | V71_NPARAMS);
+        if (bi71)
+            from_bi71(&buf.bi71);
+        else
+            proj = buf.now;
         if (proj.magic == PROJ_MAGIC && proj.format == PROJ_FORMAT) {   /* the loops, saved apart */
             static loops_t l;
             memset(&l, 0, sizeof l);

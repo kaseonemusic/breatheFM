@@ -1,0 +1,19 @@
+# a project saved by the noise build (71 settings, loops apart) loads with its settings kept; the envelopes at
+# their defaults (the pad as it was, the drone in 2.6 s and out 4.2 s)
+wait 300
+par 34 40
+storebi71 6
+reboot
+wait 300
+expect par50 6
+expect par34 40
+expect par66 30
+expect par71 0
+expect par72 0
+expect par73 50
+expect par74 58
+tap SAVE
+reboot
+wait 300
+expect par66 30
+expect par73 50

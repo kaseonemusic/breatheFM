@@ -1,0 +1,17 @@
+# ENV: the Pad, again Breathing, a third time the Envelopes; their defaults are the sound as it was
+wait 300
+listen
+tap ENV
+wait 300
+tap ENV
+wait 300
+tap ENV
+wait 300
+expect view 16
+said Envelopes page: Pad in 0, Pad out 0, Drone in 2.6 s, Drone out 4.2 s
+spin K2 30
+wait 300
+said Pad out 0.9 s
+tap ENV
+wait 300
+expect view 1

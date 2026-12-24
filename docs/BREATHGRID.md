@@ -290,6 +290,26 @@ Not yet (planned): dry drums and bass at the dance paces; per-instrument effects
 - Setup's Lights moved under SETUP held (the fourth knob).
 - Cost (instructions, the heaviest ambient settings): +2.6%, or +9.5% with Rain and both LFOs running.
 
+## Releases, pads, drones, envelopes (December 24, evening)
+
+- **Flute, Organ and Stab let go slowly**: ten times their old release at the ambient paces (Flute about 2 s to
+  silence), four times in the groove (Organ about 0.6 s). Let go, only the release takes them down (no decay on top),
+  and a voice plays out to -60 dB before it stops.
+- **Noise is ambient only**: silent in the groove (it fades, then costs nothing). Rain's drops are scheduled by a
+  timer, not a chance each sample.
+- **Six pad colours**: Dark (two saws, a low two-pole), Dub (a square and a sine, darker), Poly (two saws, half
+  open), Hollow (odd harmonics), Supersaw (three saws, the third about -18 cents), Sine (two sines). Each opens a little
+  with the breath and Bright; levels matched to Strings. They run in their own loop so the older colours cost the same.
+- **Five drones**, at every pace (Bass's Sound, after the first three): Warm (darker, more sub), Reese (two saws
+  about 18 cents apart, drifting), Pulse (two pulses), Organ (drawbars 16', 8', 5 1/3', 4'), Rumble (low, resonant,
+  mostly sub).
+- **Envelopes** (ENV a third time): Pad in and Pad out, how fast the pad rises with the breath and how slowly it lets
+  go (0 to 6 s, 0 to 10 s; 0 is the old, tight follow); Drone in and Drone out (0.1 to 10 s, 0.2 to 12 s; defaults
+  2.6 s and 4.2 s, as before). Saved per preset; older saves load with these defaults.
+- Saves can't be trimmed for speed: they sit in flash and cost no processing or sound memory.
+- Cost (instructions): the heaviest ambient and groove settings +0.4%; Supersaw +3.5% over Strings. The groove with
+  Rain on (what overloaded) is now about 6% lighter, as the groove plays no noise.
+
 ## Not yet
 
 - The drone and binaural layer, RISE phases, mood and energy: milestone 3.

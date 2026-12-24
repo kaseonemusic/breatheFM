@@ -95,6 +95,27 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
         batt_host = (int8_t)(strcmp(a, "off") ? atoi(a) : -2);
         return 1;
     }
+    if (!strcmp(cmd, "storebi71")) {            /* storebi71 N: as the noise build wrote it (71 settings), Pace N */
+        static project_bi71_t o;
+        int i, k;
+        memset(&o, 0, sizeof o);
+        o.magic = PROJ_MAGIC;
+        o.format = 0x42490000u | V71_NPARAMS;
+        for (k = 0; k < V71_NPARAMS; k++)
+            o.par[k] = proj.par[k];
+        o.par[P_PACE] = (int16_t)atoi(a);
+        o.par[P_NZLVL] = 30;
+        o.pool = proj.pool;
+        o.leds = proj.leds;
+        o.piece = proj.piece;
+        for (i = 0; i < NPIECES; i++) {
+            for (k = 0; k < V71_NPARAMS; k++)
+                o.slot[i].par[k] = proj.slot[i].par[k];
+            o.slot[i].pool = proj.slot[i].pool;
+        }
+        plat_store_save(OBJ_PROJ, &o, sizeof o);
+        return 1;
+    }
     if (!strcmp(cmd, "storebh58")) {            /* storebh58 N: as the groove-sounds build wrote it (58, loops inside) */
         static project_bh58_t o;
         int i, k;

@@ -54,8 +54,7 @@ Measure each on the heaviest settings before the next.
 
 ### Next batches (agreed 2026-12-24)
 
-16. **Pads and drones:** six to eight more pad colours (Dark, Dub, Poly, Hollow, Supersaw, Sine), four or five more
-    drones (Warm, Reese, Pulse, Organ, Rumble); the pad's envelope in Breath Shape's slot.
+16. ~~Pads and drones~~ (done 2026-12-24: six pad colours, five drones, an Envelopes page on ENV's third press).
 17. **Drum patterns by style** (House, Organic house, Deep, Downtempo, Broken, Ambient) and drum drift (every 4-32
     bars); step editing on the keys later.
 18. **An arp** in the groove (Pattern, Rate, Range, Movement) in place of Density there.

@@ -20,18 +20,18 @@
  * second press goes to the other (HOME: Breath, Garden; ENV: Pad, Breathing; GLO: Setup, Tide). SELECT steps
  * through them in VIEW_ORDER */
 enum { V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SETUP, V_BREATH, V_BPAD, V_TIDE, V_JOURNEY, V_BIN,
-       V_LOOP, V_PLFO, V_DLFO, V_NOISE, NVIEWS };
+       V_LOOP, V_PLFO, V_DLFO, V_NOISE, V_ENVS, NVIEWS };
 static const char *const VIEW_NAME[NVIEWS] = {"Garden", "Pad", "Bells", "Bass", "Pulse", "Space", "Setup",
                                               "Breath", "Breathing", "Tide", "Journey", "Binaural", "Loop",
-                                              "Pad LFO", "Drone LFO", "Noise"};
+                                              "Pad LFO", "Drone LFO", "Noise", "Envelopes"};
 /* LFO: the pad's LFO, again the drone's; SEQ: the Pulse, again the Bass; Noise: SELECT only */
 static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_ENV, B_ARP, B_SEQ, B_SEQ, B_FX, B_GLO, B_HOME, B_ENV, B_GLO,
-                                         B_ARP, B_FX, B_ARP, B_LFO, B_LFO, 0xFF};
+                                         B_ARP, B_FX, B_ARP, B_LFO, B_LFO, 0xFF, 0xFF};   /* Envelopes: ENV a third time */
 /* SELECT's order: what's played first (the breath, its sound, binaural, noise, the instruments and their LFOs), then
  * what's set (the space, the journey, the tide, the garden, setup) */
-static const uint8_t VIEW_ORDER[NVIEWS] = {V_BREATH, V_BPAD, V_BIN, V_NOISE, V_PAD, V_PLFO, V_BELLS, V_LOOP, V_BASS,
+static const uint8_t VIEW_ORDER[NVIEWS] = {V_BREATH, V_BPAD, V_BIN, V_NOISE, V_PAD, V_PLFO, V_ENVS, V_BELLS, V_LOOP, V_BASS,
                                            V_DLFO, V_PULSE, V_SPACE, V_JOURNEY, V_TIDE, V_GARDEN, V_SETUP};
-static const uint8_t VIEW_FIRST[NVIEWS] = {0, 1, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0};   /* 1: its button's first page (else its second) */
+static const uint8_t VIEW_FIRST[NVIEWS] = {0, 1, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0};   /* 1: its button's first page (else its second) */
 #define BREATH_VIEW(v) ((v) >= V_BREATH && (v) <= V_BIN)
 #define UI_DANCE() (en_dance)                   /* the groove (the dance paces, or a clock of 88 BPM up): the Loop page is
                                                  * there (ARP again, and SELECT), the screen purple */
@@ -62,6 +62,7 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {P_PLRATE, P_PLDEPTH, P_PLSHAPE, P_PLDEST},
     {P_DLRATE, P_DLDEPTH, P_DLSHAPE, P_DLDEST},
     {P_NZLVL, P_NZTYPE, P_NZSOFT, P_NZMOVE},
+    {P_PATK, P_PREL, P_DATK, P_DREL},
 };
 static const char *const KNOB_LABEL[NVIEWS][4] = {
     {"Pace", "Evolve", "Motion", "Drift"},
@@ -80,6 +81,7 @@ static const char *const KNOB_LABEL[NVIEWS][4] = {
     {"Rate", "Depth", "Shape", "Target"},
     {"Rate", "Depth", "Shape", "Target"},
     {"Level", "Type", "Soft", "Move"},
+    {"Pad in", "Pad out", "Drone in", "Drone out"},
 };
 /* the Breath page with a session running: the session's own knobs (no pattern or round of its own) */
 static const uint8_t SESSION_KNOB[4] = {P_SESSION, P_MOOD, P_BINLVL, P_BINSTATE};
@@ -583,6 +585,10 @@ static void button(int b)
         }
     if (b == B_ARP)                              /* ARP again: the Loop at the dance paces, else the Journey */
         other = UI_DANCE() ? V_LOOP : V_JOURNEY;
+    if (b == B_ENV && ui.view == V_BPAD) {      /* ENV a third time: the Envelopes */
+        set_view(V_ENVS);
+        return;
+    }
     if (first >= 0) {
         set_view(ui.view == first && other >= 0 && other != first ? other : first);
         return;
@@ -1187,7 +1193,7 @@ static int help_lines(int b, const char *l[HELP_LINES])
 #define L(t) (l[n++] = (t))
     switch (b) {
     case B_HOME: L("BREATH: SESSION, PATTERN,"); L(" ROUND, BREAK (A SESSION: MOOD,"); L(" BINAURAL, STATE). AGAIN: GARDEN"); L("+ SELECT: TEMPO"); break;
-    case B_ENV: L("THE PAD: LEVEL, SWELL,"); L(" BRIGHT, COLOUR"); L("AGAIN: BREATHING"); break;
+    case B_ENV: L("THE PAD: LEVEL, SWELL,"); L(" BRIGHT, COLOUR"); L("AGAIN: BREATHING"); L("AGAIN: ENVELOPES"); break;
     case B_ARP:
         L("THE BELLS: THE KEYS PLAY THEM");
         L(" LEVEL, DENSITY, TONE, SOUND");
