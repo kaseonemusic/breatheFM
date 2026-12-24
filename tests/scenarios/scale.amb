@@ -1,7 +1,11 @@
-# the keys are the scale: toggles, the root stays, three notes at least; modes and the root
+# SETUP held + the keys edit the scale: toggles, the root stays, three notes at least; modes and the root.
+# MIDI notes play the bells on every page and leave the scale alone
 wait 300
 tap PLAY                 # BreatheFM: silent until PLAY
 # D Dorian: D E F G A B C. F#3 is key 1: add F# (relative 4)
+tapkey 1                 # a key alone plays a bell: the scale stays
+expect pool 0x6AD
+press GLO
 tapkey 1
 expect pool 0x6BD
 tapkey 1
@@ -9,6 +13,9 @@ expect pool 0x6AD
 # key 9 is D4: the root stays
 tapkey 9
 expect pool 0x6AD
+release GLO
+wait 50
+expect view 7            # letting go of SETUP after a key changes no page
 # the next mode: Phrygian
 turn ALGO 1
 expect par20 2
@@ -28,16 +35,26 @@ turn ALGO 6
 expect par20 7
 expect pool 0x4A9
 # E pent min: E G A B D. Remove G (key 2 = G3) and A (key 4 = A3)
+press GLO
 tapkey 2
 tapkey 4
 expect pool 0x481
 # B (key 6): would leave two
 tapkey 6
 expect pool 0x481
+release GLO
 wait 300
 shot three.png
-# MIDI in, channel 1: A (note 57) back in
+# MIDI in, channel 1: A (note 57) plays a bell on this page too; the scale stays
+out
 midi 90 39 64
+wait 50
+expect pool 0x481
+expect_out USB 91 39 5C
+# SETUP held + key 4 (A3): A back in
+press GLO
+tapkey 4
+release GLO
 wait 20
 expect pool 0x4A1
 expect dirty 1

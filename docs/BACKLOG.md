@@ -15,9 +15,8 @@ Changes agreed but held, to batch with the next round of feedback.
 
 ### Play anywhere (agreed 2026-12-23)
 
-5. **MIDI notes play the bells on every page** (keyboards, an arp from Ableton), not only on Bells and Loop.
-6. **The panel keys play the bells on every page.** Scale editing moves to **SETUP held + a key** (a note in or out
-   of the scale). The keys stay lit for the notes in the scale.
+5. ~~MIDI notes play the bells on every page~~ (done 2026-12-24).
+6. ~~The panel keys play the bells on every page; SETUP held + a key edits the scale~~ (done 2026-12-24).
 7. **Snap to scale for MIDI in** (a setting): a note outside the key moves to the nearest one in it.
 
 ### Camelot keys (agreed 2026-12-23)
@@ -38,8 +37,19 @@ Changes agreed but held, to batch with the next round of feedback.
    A 48 kHz option would let the FM-1 sit in a 48 kHz aggregate device. Cost: the resampler's processing on the FM-1.
 4. **Cut the Breath Shape control** if a control slot or space is needed (Casey, 2026-12-17: not used).
 
+### Groove sounds, after HYP-1 (agreed 2026-12-24; our own code: HYP-1 is GPL-3.0-only)
+
+12. **An analog voice for the dance instruments:** band-limited (PolyBLEP) saw and pulse oscillators, one resonant
+    filter with an envelope on the bus. A real house Stab (saw chords through one shared filter), a saw Pluck, a
+    Supersaw.
+13. **Bass at the dance paces:** saw + sub and a deep-house square, the filter opening on each kick.
+14. **Drums at the dance paces:** a clap and a perc (conga or shaker), a "House" kit setting.
+15. **Kick links:** the kick opening the bass's and the stabs' filters for a moment.
+Measure each on the heaviest settings before the next.
+
 ## Later
 
+- Live effects (filter sweeps, echo throw; no extra memory) after HYP-1's held effects.
 - Dry drums and bass at the dance paces; effects amounts per instrument (after Casey's listening notes).
 
 - Program Change 0-23 from Ableton sets the Camelot key (automated key moves in an arrangement).

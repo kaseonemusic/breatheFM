@@ -48,7 +48,8 @@ turn SELECT 2 200
 release HOME
 wait 300
 said STOP TO CHANGE THE PACE
-# the keys: a note out of the scale and back in; the root stays
+# SETUP held + the keys: a note out of the scale and back in; the root stays
+press GLO
 tapkey w1
 said REMOVED G
 tapkey w1
@@ -59,6 +60,7 @@ tapkey b3
 said REMOVED C#
 tapkey w5
 said THE ROOT STAYS (SETUP)
+release GLO
 # the encoders: the mode, the piece (with its key and tempo)
 turn ALGO 1
 said MODE Phrygian

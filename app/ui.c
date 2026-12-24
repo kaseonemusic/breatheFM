@@ -600,10 +600,7 @@ static void midi_in(void)
         else if (st == 0x80u || (st == 0x90u && !v))   /* a note let go */
             en_bell_off((int)n);
         else if (st == 0x90u && v) {
-            if (ui.view == V_BELLS || ui.view == V_LOOP)   /* the Bells and Loop pages: a MIDI keyboard plays the bells */
-                en_bell((int)n, (int)v);
-            else
-                toggle_note((int)(n % 12u));
+            en_bell((int)n, (int)v);             /* any page: a MIDI keyboard (or an arp) plays the bells */
         }
     }
 }
@@ -660,11 +657,12 @@ static void input(void)
     ui.keys = keys;
     for (i = 0; i < NKEYS; i++)
         if ((ch & keys) >> i & 1u) {
-            if (ui.view == V_BELLS || ui.view == V_LOOP) {   /* the Bells and Loop pages: the keys play the bells (F4 up) */
+            if (btn >> B_GLO & 1u) {             /* SETUP held: the key's note in or out of the scale */
+                toggle_note((int)((5u + i) % 12u));   /* key 0 is F3 */
+                ui.btn_used |= 1u << B_GLO;      /* (letting go of SETUP then changes no page) */
+            } else {                             /* any page: the keys play the bells (F4 up, with Bell oct) */
                 ui.key_note[i] = (uint8_t)((int)(65u + i) + 12 * proj.par[P_BOCT]);
                 en_bell(ui.key_note[i], 100);
-            } else {
-                toggle_note((int)((5u + i) % 12u));   /* key 0 is F3 */
             }
         } else if ((ch & ~keys) >> i & 1u && ui.key_note[i]) {   /* let go: the note it played (held notes end) */
             en_bell_off(ui.key_note[i]);
@@ -1146,7 +1144,7 @@ static int help_lines(int b, const char *l[HELP_LINES])
     case B_LFO: L("THE BASS"); L("LEVEL, OCTAVE, GLIDE, FIFTH"); break;
     case B_SEQ: L("THE PULSE"); L("LEVEL, HITS, SWING, HATS"); break;
     case B_FX: L("THE SPACE: ECHO, ECHO TIME,"); L(" REVERB, SIZE"); L("AGAIN: BINAURAL"); break;
-    case B_GLO: L("SETUP: ROOT, TUNE,"); L(" MIDI OUT, LIGHTS"); L("AGAIN: THE TIDE"); break;
+    case B_GLO: L("SETUP: ROOT, TUNE,"); L(" MIDI OUT, LIGHTS"); L("AGAIN: THE TIDE"); L("HELD + A KEY: SCALE NOTE"); break;
     case B_EDIT: L("THE NEXT CHORD,"); L("ON THE NEXT BAR"); break;
     case B_REC: L("IN A ROUND: ENDS IT"); L(" IN, A PAUSE, A LONG OUT"); L("ELSE FREEZE: THE CHORD HOLDS"); L("LOOP PAGE: RECORD, HOLD: CLEAR"); break;
     case B_OCTDN: L("THE BELLS AN OCTAVE DOWN"); L("WITH OCT+, 5 S: UPDATE MODE"); break;
