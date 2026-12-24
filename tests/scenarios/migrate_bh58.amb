@@ -1,0 +1,19 @@
+# a project saved by the groove-sounds build (58 settings, its loops inside) loads with its settings and loops kept;
+# the loops then saved apart; the LFOs off, no noise, Snap in off
+wait 300
+par 34 40
+storebh58 12
+reboot
+wait 300
+expect par50 12
+expect par34 40
+expect par57 1
+expect par59 0
+expect par66 0
+expect par70 0
+expect lrnotes 2
+tap SAVE                 # saved: the loops in their own place
+reboot
+wait 300
+expect lrnotes 2
+expect par57 1

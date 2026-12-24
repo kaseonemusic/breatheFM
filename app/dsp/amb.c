@@ -38,7 +38,7 @@ static const en_param_t PARAMS[P_NPARAMS] = {
     {"Session", 0, 15, 0},    {"Breath", 0, BG_NPAT - 1, 0}, {"Swell", 0, 100, 80}, {"Dip", 0, 100, 70},
     {"Shape", 0, BG_NSHAPE - 1, BG_SHAPE_BREATH}, {"Sound", 0, 3, 1}, {"Breath lvl", 0, 100, 70},
     {"Tide", 0, 4, 0},       {"Tide depth", 0, 100, 50}, {"Tide on", 0, 1, 0},
-    {"Focus", 0, 100, 50},   {"Clock in", 0, 1, 0},
+    {"Focus", 0, 100, 50},   {"Clock in", 0, 2, 0},
     {"Breaths", 0, 9, 0},    {"Break", 0, 4, 1},
     {"Mood", -50, 50, 0},    {"Rounds", 0, 2, 0},     {"Morph", 0, 4, 2},
     {"Binaural", 0, 100, 0}, {"Carrier", 0, 10, 8},   {"State", 0, 6, 2},     {"Movement", 0, 100, 40},
@@ -46,10 +46,20 @@ static const en_param_t PARAMS[P_NPARAMS] = {
     {"Pace", 0, EN_NPACE - 1, 4}, {"Pump", 0, 100, 0}, {"Every", 0, 5, 0},
     {"Loop length", 0, 3, 2}, {"Snap", 0, 1, 1}, {"Garden", 0, 1, 0},
     {"Bass sound", 0, 2, 0}, {"Kit", 0, 2, 0},
+    {"Rate", 0, 7, 3}, {"Depth", 0, 100, 0}, {"Shape", 0, 5, 0}, {"Target", 0, 3, 0},
+    {"Rate", 0, 7, 3}, {"Depth", 0, 100, 0}, {"Shape", 0, 5, 0}, {"Target", 0, 3, 0},
+    {"Noise", 0, 100, 0}, {"Type", 0, 3, 1}, {"Soft", 0, 100, 40}, {"Move", 0, 100, 30},
+    {"Snap in", 0, 1, 0},
 };
+static const char *const LFO_RATE_NAME[8] = {"Breath", "1 bar", "2 bars", "4 bars", "8 bars", "16 bars", "32 bars",
+                                             "64 bars"};
+static const char *const LFO_SHAPE_NAME[6] = {"Sine", "Triangle", "Saw", "Square", "Random", "Drift"};
+static const char *const PL_DEST_NAME[4] = {"Filter", "Level", "Pan", "Pitch"};
+static const char *const DL_DEST_NAME[4] = {"Cutoff", "Pitch", "Level", "Drive"};
+static const char *const NZ_NAME[4] = {"White", "Rain", "Wind", "Ocean"};
 static const char *const BSND_NAME_AMB[3] = {"Drone", "Fifths", "Sine"};
 static const char *const BSND_NAME_DANCE[3] = {"Saw", "Square", "Sub"};
-static const char *const KIT_NAME[3] = {"House", "Latin", "Plain"};
+static const char *const KIT_NAME[3] = {"House", "Organic", "Plain"};
 static const char *const LLEN_NAME[4] = {"1 bar", "2 bars", "4 bars", "8 bars"};
 static const char *const BSOUND_NAME[4] = {"Off", "Ocean", "Voice", "Noise"};
 static const char *const TIDE_NAME[5] = {"Round", "8 bars", "16 bars", "32 bars", "64 bars"};
@@ -66,6 +76,13 @@ const uint8_t EN_EVERY[6] = {1, 2, 3, 4, 6, 8};
 static int dance;                               /* the pace is a dance one */
 static int lens_set;                            /* the garden loops' lengths set for the pace */
 static float pump_a = 1.0f, pump_b = 1.0f;      /* Pump: the duck at the last chunk's start, this one's */
+/* the LFOs (BreatheFM): the pad's and the drone's, each -1..1 times its depth (0..1), worked out once a chunk */
+typedef struct {
+    float p, r0, r1, out;                       /* the phase (0..1); Random/Drift's last and next values; the value */
+} lfo_t;
+static lfo_t lfo_pad, lfo_dr;
+static float pad_lfo_filter, pad_lfo_level = 1.0f, pad_lfo_pan, pad_pitch = 1.0f;   /* the pad LFO, applied */
+static float dr_lfo_cut, dr_lfo_pitch = 1.0f, dr_lfo_level = 1.0f, dr_lfo_drive;   /* the drone LFO, applied */
 static const char *const PAD_NAME[6] = {"Rhodes", "Voices", "Choir", "Strings", "Glass", "Warm"};
 static const char *const INST_NAME_AMB[5] = {"Bell", "Flute", "Kalimba", "Handpan", "Glass"};
 static const char *const INST_NAME_DANCE[5] = {"Piano", "E.Piano", "Organ", "Pluck", "Stab"};
@@ -148,7 +165,7 @@ void en_param_text(int i, int v, char *b)
     else if (i == P_SESSION)
         s = bg_session_short(v);
     else if (i == P_CLKDIV)
-        s = v ? "Half" : "As sent";
+        s = v == 1 ? "Half" : v == 2 ? "As sent" : "Auto";
     else if (i == P_BROUND)
         s = v ? 0 : "Always";
     else if (i == P_BBREAK)
@@ -179,7 +196,27 @@ void en_param_text(int i, int v, char *b)
         s = (dance ? BSND_NAME_DANCE : BSND_NAME_AMB)[(unsigned)v < 3u ? v : 0];
     else if (i == P_KIT)
         s = KIT_NAME[(unsigned)v < 3u ? v : 0];
-    if (i == P_PACE) {                           /* the pace: its tempo */
+    else if (i == P_PLRATE || i == P_DLRATE)
+        s = LFO_RATE_NAME[(unsigned)v < 8u ? v : 0];
+    else if (i == P_PLSHAPE || i == P_DLSHAPE)
+        s = LFO_SHAPE_NAME[(unsigned)v < 6u ? v : 0];
+    else if (i == P_PLDEST)
+        s = PL_DEST_NAME[(unsigned)v < 4u ? v : 0];
+    else if (i == P_DLDEST)
+        s = DL_DEST_NAME[(unsigned)v < 4u ? v : 0];
+    else if (i == P_NZTYPE)
+        s = NZ_NAME[(unsigned)v < 4u ? v : 0];
+    else if (i == P_MSNAP)
+        s = v ? "Scale" : "Off";
+    if (i == P_PACE) {                           /* the pace: its tempo (a clock coming in: the clock's) */
+        if (en_ext && en_ext_bpm > 0.0f) {
+            b[0] = 'C';
+            b[1] = 'l';
+            b[2] = 'k';
+            b[3] = ' ';
+            itoa_s((int)(en_ext_bpm + 0.5f), b + 4);
+            return;
+        }
         itoa_s(en_pace_bpm(v), b);
         return;
     }
@@ -385,7 +422,7 @@ const char *en_chord_name(const int *pcs, int n, char *buf)
 /* ------------------------------------------------------------ commands --- */
 enum { C_SET, C_POOL, C_PLAY, C_NEXT, C_FREEZE, C_SEED, C_PANIC, C_CLOCK, C_REGROW, C_ENDR, C_BELL, C_LREC, C_LCLR,
        C_LLOAD, C_BOFF };
-#define QN 64u
+#define QN 256u                                   /* a whole piece of settings at once (project_apply) and more */
 static uint32_t q[QN];
 static volatile uint32_t q_w, q_r;
 static void post(uint32_t c, int a, int b)
@@ -560,6 +597,14 @@ volatile uint8_t en_bg_kind, en_bg_pat, en_bg_round;
 volatile float en_bg_bar, en_bg_left, en_bg_level = -1.0f, en_bg_tide = 1.0f;
 volatile uint8_t en_bg_dir;
 static uint8_t clk_skip;                        /* Clock in Half: every other pulse let by */
+/* a clock coming in (BreatheFM): its tempo measured over each beat (24 ticks), and the machine following it: the
+ * groove from 88 BPM up (back below 84), the breath at half the track there; Clock in: Auto (that), Half, As sent */
+static uint32_t clk_now, clk_beat_at, clk_ticks;   /* samples rendered; at the last beat; ticks since the start */
+static float ext_bpm;                           /* 0: none measured yet */
+volatile float en_ext_bpm;                      /* (UI) the clock's tempo, while one comes in (0: none) */
+volatile uint8_t en_dance;                      /* (UI) the groove: the pace's, or the clock's */
+volatile float en_bg_hold = -1.0f;              /* (UI) seconds left in a held breath (-1: not holding) */
+volatile float en_lfo[2];                       /* (UI) the pad's and the drone's LFO now: -1..1 times depth */
 
 static float breath(float t)                    /* rise, hang, fall, a short rest */
 {
@@ -1232,8 +1277,8 @@ typedef struct {
 static xdrum_t xd[NXD];
 static float xd_c[2][4];                        /* the clap's band-pass, the shaker's low-pass (its high-pass is x - lp) */
 static const uint8_t XD_GM[NXD] = {39, 70, 62, 64};   /* GM: hand clap, maracas, mute hi conga, low conga */
-static const uint16_t CONGA_HI = 0x4C48u, CONGA_LO = 0x8080u;   /* the bar's sixteenths: tumbao, a slap and an open
-                                                                 * tone */
+static const uint16_t CONGA_HI = 0x4408u, CONGA_LO = 0x2080u;   /* Organic: the bar's sixteenths, a few bongo-like
+                                                                 * hits around the shaker */
 static void xd_fire(int d, float vel)
 {
     xdrum_t *v = &xd[d];
@@ -1290,12 +1335,12 @@ static void xd_step(float pa)                   /* a step at the dance paces (th
     const int32_t half = (int32_t)(step_len * 0.5f);
     if (kit == 2)
         return;
-    if (s16 == 4u || s16 == 12u)                 /* two and four */
-        xd_hit(XD_CLAP, (0.8f + 0.1f * frand()) * pa, 0);
-    if (kit == 0) {                             /* the shaker: every sixteenth, the off ones stronger */
-        xd_hit(XD_SHAKER, (0.3f + 0.08f * frand()) * pa, 0);
-        xd_hit(XD_SHAKER, (0.5f + 0.1f * frand()) * pa, half);
-    } else {
+    if (s16 == 4u || s16 == 12u)                 /* two and four (Organic: a softer clap) */
+        xd_hit(XD_CLAP, (kit ? 0.5f : 0.8f + 0.1f * frand()) * pa, 0);
+    xd_hit(XD_SHAKER, (kit ? 0.2f : 0.3f + 0.08f * frand()) * pa, 0);   /* the shaker: every sixteenth, the off ones
+                                                                         * stronger (Organic: softer, a touch late) */
+    xd_hit(XD_SHAKER, (kit ? 0.36f : 0.5f + 0.1f * frand()) * pa, kit ? half + half / 8 : half);
+    if (kit == 1) {
         int i;
         for (i = 0; i < 2; i++) {
             const uint32_t b = 1u << (s16 + (uint32_t)i);
@@ -1505,13 +1550,14 @@ static inline int16_t s16(float x)
     return (int16_t)(x > 32767.0f ? 32767.0f : x < -32767.0f ? -32767.0f : x);
 }
 
+static float breath_bpm = 60.0f;                /* the breath's tempo: the pace's, or the clock's */
 static void echo_time(void)
 {
     int i = par[P_ETIME];
     float beat, t;
-    if (par[P_TEMPO] <= 0)
+    if (breath_bpm <= 1.0f)
         return;                                  /* not yet (en_init applies in order) */
-    beat = 60.0f / (float)par[P_TEMPO];
+    beat = 60.0f / breath_bpm;
     t = ETIME_BEATS[i] * beat;
     while (t * TAPE_SR > (float)(TAPE_N - 8) && i > 0)
         t = ETIME_BEATS[--i] * beat;             /* too long for the tape: the next shorter */
@@ -1594,7 +1640,47 @@ static inline void echoes(float in, float *el, float *er, float *xl, float *xr)
 static int pulse;
 static uint32_t ext_age;
 
-static void tempo_set(void) { step_len = EN_SR * 60.0f / ((float)par[P_TEMPO] * 4.0f); }
+static void tempo_set(void) { step_len = EN_SR * 60.0f / (breath_bpm * 4.0f); }
+static void set_dance(int d);
+
+static void set_dance(int d)                    /* the groove on or off: the garden loops by the bar there */
+{
+    if (d != dance || !lens_set) {
+        int l;
+        lens_set = 1;
+        for (l = 0; l < EN_NLOOP; l++) {
+            EN_LOOP_LEN[l] = d ? LOOP_LEN_DANCE[l] : LOOP_LEN_AMB[l];
+            if (loop_pos[l] >= EN_LOOP_LEN[l])
+                loop_pos[l] = 0;
+            if (loop_count(l) == 0)
+                loop_regrow(l);
+        }
+    }
+    dance = d;
+    en_dance = (uint8_t)d;
+}
+
+static void ext_follow(void)                    /* the clock's tempo: the breath's, and the groove */
+{
+    const int mode = par[P_CLKDIV];             /* 0 Auto, 1 Half, 2 As sent */
+    const int d = mode == 1 ? 1 : mode == 2 ? ext_bpm >= 88.0f : dance ? ext_bpm >= 84.0f : ext_bpm >= 88.0f;
+    set_dance(d);
+    breath_bpm = d && mode != 2 ? ext_bpm * 0.5f : ext_bpm;
+    tempo_set();
+    echo_time();
+    en_ext_bpm = ext_bpm;
+}
+
+static void ext_lost(void)                      /* no clock: the pace again */
+{
+    ext_bpm = 0.0f;
+    en_ext_bpm = 0.0f;
+    clk_ticks = 0;
+    breath_bpm = (float)par[P_TEMPO];
+    set_dance(par[P_PACE] >= 8);
+    tempo_set();
+    echo_time();
+}
 
 static void apply(int p, int v)
 {
@@ -1681,18 +1767,10 @@ static void apply(int p, int v)
         break;
     case P_PACE:                                 /* the breath tempo from the pace, and the groove */
         par[P_TEMPO] = (int16_t)en_pace_breath(v);
-        if ((v >= 8) != dance || !lens_set) {   /* the garden loops: by the bar at the dance paces */
-            int l;
-            lens_set = 1;
-            for (l = 0; l < EN_NLOOP; l++) {
-                EN_LOOP_LEN[l] = v >= 8 ? LOOP_LEN_DANCE[l] : LOOP_LEN_AMB[l];
-                if (loop_pos[l] >= EN_LOOP_LEN[l])
-                    loop_pos[l] = 0;
-                if (loop_count(l) == 0)
-                    loop_regrow(l);
-            }
-        }
-        dance = v >= 8;
+        if (en_ext && ext_bpm > 0.0f)            /* a clock leads: it keeps the tempo */
+            break;
+        breath_bpm = (float)par[P_TEMPO];
+        set_dance(v >= 8);
         tempo_set();
         echo_time();
         break;
@@ -2030,7 +2108,18 @@ static void drain(void)
             en_ext = 1;
             ext_age = 0;
             if (a == EN_CLK_TICK) {
-                if (en_playing && !(par[P_CLKDIV] && (clk_skip ^= 1u)))
+                if (++clk_ticks % 24u == 0u) {   /* a beat: the tempo (30..240 BPM), smoothed */
+                    const uint32_t dt = clk_now - clk_beat_at;
+                    clk_beat_at = clk_now;
+                    if (clk_ticks > 24u && dt > (uint32_t)(EN_SR / 4.0f) && dt < (uint32_t)(EN_SR * 2.0f)) {
+                        const float b = 60.0f * EN_SR / (float)dt;
+                        ext_bpm = ext_bpm > 0.0f && (b > ext_bpm ? b - ext_bpm : ext_bpm - b) < 6.0f ? ext_bpm + (b - ext_bpm) * 0.3f : b;
+                        ext_follow();
+                    }
+                }
+                if (en_playing && !(par[P_CLKDIV] != 2 && dance && (clk_skip ^= 1u)))   /* the groove: every other
+                                                                                         * tick (24 ppqn of the track =
+                                                                                         * 6 a step of the breath) */
                     clock_pulse();
             } else if (a == EN_CLK_START) {
                 clk_skip = 0;
@@ -2114,8 +2203,11 @@ static void pad_bus(uint32_t n)
     const float fc = fm_clampf(700.0f * fm_exp2f(bright * 0.03f + 0.6f * arcm
                                                  + (bg_lv >= 0.0f ? pad_air * (1.6f * bg_lv - 0.4f) : 0.0f)
                                                  - 1.1f * dark                       /* a break: darker */
-                                                 + 0.024f * (float)par[P_MOOD]),     /* Mood: +-1.2 octaves */
-                               300.0f, 9000.0f);   /* Air: the pad opens on the inhale, closes on the exhale */
+                                                 + 0.024f * (float)par[P_MOOD]       /* Mood: +-1.2 octaves */
+                                                 + pad_lfo_filter),                  /* the LFO: +-2 octaves */
+                               150.0f, 12000.0f);  /* Air: the pad opens on the inhale, closes on the exhale */
+    const float lfo_l = pad_lfo_level * (1.0f - 0.9f * fm_maxf(pad_lfo_pan, 0.0f)),   /* the LFO: level, and pan */
+                lfo_r = pad_lfo_level * (1.0f - 0.9f * fm_maxf(-pad_lfo_pan, 0.0f));
     const float c = 1.0f - fm_expf(-FM_TWO_PI * fc * (1.0f / EN_SR));
     uint32_t j;
     for (j = 0; j < n; j++) {
@@ -2142,8 +2234,8 @@ static void pad_bus(uint32_t n)
         }
         {
             const float pg = pump_a + (pump_b - pump_a) * (float)j / (float)n;   /* Pump: the pad ducks on the beat */
-            l *= pg;
-            r *= pg;
+            l *= pg * lfo_l;
+            r *= pg * lfo_r;
         }
         mixl[j] += l * 0.8f;
         mixr[j] += r * 0.8f;
@@ -2218,10 +2310,10 @@ static void render_pad(uint32_t n)
                 }
                 if (shim > 0.001f)
                     x += shim * (0.5f * sine(2.0f * p0 + 0.25f) + 0.3f * sine(3.0f * p0));
-                p0 += v->inc[0];
+                p0 += v->inc[0] * pad_pitch;
                 if (p0 >= 1.0f)
                     p0 -= 1.0f;
-                p1 += v->inc[1];
+                p1 += v->inc[1] * pad_pitch;
                 if (p1 >= 1.0f)
                     p1 -= 1.0f;
                 amp += (tgt - amp) * 0.01f;
@@ -2235,7 +2327,7 @@ static void render_pad(uint32_t n)
                 x = (sine(p0 + m + 1.0f) + 0.12f * sine(2.0f * p0)) * 1.2f;   /* one carrier: no beating */
                 if (shim > 0.001f)
                     x += shim * (0.5f * sine(2.0f * p0 + 0.25f) + 0.3f * sine(3.0f * p0));
-                p0 += v->inc[0];
+                p0 += v->inc[0] * pad_pitch;
                 if (p0 >= 1.0f)
                     p0 -= 1.0f;
                 amp += (tgt - amp) * 0.01f;
@@ -2246,7 +2338,7 @@ static void render_pad(uint32_t n)
             }
             /* as Discreet Music's Synthi: a mellow triangle (a sine's neighbour), a little saw in it */
             x = (p0 < 0.5f ? 4.0f * p0 - 1.0f : 3.0f - 4.0f * p0) * 1.4f + 0.45f * blep_saw(p0, v->inc[0]) + 0.6f * sine(p0);
-            p0 += v->inc[0];
+            p0 += v->inc[0] * pad_pitch;
             if (p0 >= 1.0f)
                 p0 -= 1.0f;
             v3 = x - s1;                         /* the first formant: TPT SVF (Zavalishin), bp and lp */
@@ -2289,7 +2381,7 @@ static void render_bass(uint32_t n)
 {
     uint32_t j;
     const int snd = bass_sound();
-    const float g = bass_vol * 0.42f, tgt = en_playing && !bass.rest ? 1.0f : 0.0f,
+    const float g = bass_vol * 0.42f * dr_lfo_level, tgt = en_playing && !bass.rest ? 1.0f : 0.0f,
                 rate = tgt > 0.0f ? 1.0f / (2.5f * EN_SR) : 1.0f / (4.0f * EN_SR);
     float ph = bass.ph, amp = bass.amp, inc;
     if (amp < 1e-5f && !en_playing) {
@@ -2298,8 +2390,9 @@ static void render_bass(uint32_t n)
         return;
     }
     bass.note += (bass.target - bass.note) * fm_minf((float)n * glide_k, 1.0f);   /* Glide */
-    inc = mtof(bass.note) * (1.0f / EN_SR);
-    const float bdrive = 1.3f + (bg_lv >= 0.0f ? 0.7f * fm_clampf(bg_lv, 0.0f, 1.0f) : 0.35f),
+    inc = mtof(bass.note) * (1.0f / EN_SR) * dr_lfo_pitch;   /* the drone LFO: pitch */
+    const float bdrive = fm_clampf(1.3f + (bg_lv >= 0.0f ? 0.7f * fm_clampf(bg_lv, 0.0f, 1.0f) : 0.35f) + dr_lfo_drive,
+                                   0.6f, 3.4f),
                 bnorm = 1.15f * (27.0f + 9.0f * bdrive * bdrive) / (bdrive * (27.0f + bdrive * bdrive));   /* the peak
                                                                                                    * kept */
     if (snd == BS_DRONE || snd == BS_FIFTHS) {  /* the drone: saws and the sub, the filter breathing */
@@ -2310,7 +2403,8 @@ static void render_bass(uint32_t n)
         bass.drift = fm_clampf(bass.drift + bass.dv, -1.0f, 1.0f);
         d1 = 1.0f + 0.0046f + 0.0018f * bass.drift;   /* about +8 cents, and -8 */
         d2 = 1.0f - 0.0046f + 0.0012f * bass.drift;
-        svf_coefs(bass.c, fm_clampf(mtof(bass.note) * (1.6f + 3.2f * lv * lv), 40.0f, 3000.0f), 0.9f);
+        svf_coefs(bass.c, fm_clampf(mtof(bass.note) * (1.6f + 3.2f * lv * lv) * fm_exp2f(dr_lfo_cut), 30.0f, 4000.0f),
+                  0.9f);
         for (j = 0; j < n; j++) {
             float lp, x = 0.32f * (saw_bl(p1, inc * d1) + saw_bl(p2, inc * d2));
             if (l5 > 0.0f)
@@ -2346,7 +2440,7 @@ static void render_bass(uint32_t n)
         for (j = 0; j < n; j++) {
             float lp, x;
             if (!(j & 31u)) {
-                svf_coefs(bass.c, fm_clampf(f0 * 1.3f * fm_exp2f(3.4f * fe), 30.0f, 6000.0f), k);
+                svf_coefs(bass.c, fm_clampf(f0 * 1.3f * fm_exp2f(3.4f * fe + dr_lfo_cut), 30.0f, 6000.0f), k);
                 fe *= fd;
             }
             x = snd == BS_SAW ? saw_bl(p1, inc) : 1.4f * pulse_bl(p1, inc);
@@ -2737,6 +2831,160 @@ static void render_xdrums(uint32_t n)
     }
 }
 
+/* ------------------------------------------------------------------ noise --- */
+/* the noise layer (BreatheFM): generated, no recordings. White (soft: a low-pass closing, 16 kHz to ~1 kHz); Rain (a
+ * hiss and drops: short chirping sines at random, here and there); Wind (noise through a band swept by slow gusts);
+ * Ocean (waves of low-passed noise, 9 to 13 s each, or the breath's own with Move up). Soft darkens and smooths each;
+ * Move: how much it rises and falls with the breath (0: steady) */
+#define NDROP 8
+static struct {
+    float lp[8], amp, s[2][2], c[2][4];         /* filters; the level (faded) */
+    float gust, gv, band, bv;                   /* wind: the gust, the band's place, their drift */
+    float wave, wph, wlen;                      /* ocean: the wave's level, its phase, its length (s) */
+    uint32_t nz2;                               /* a second noise: the right */
+    struct {
+        float ph, inc, amp, dec, gl, gr;
+    } d[NDROP];
+} nz;
+static inline float noise_r(void)
+{
+    nz.nz2 = nz.nz2 * 1664525u + 1013904223u;
+    return (float)(int32_t)nz.nz2 * (1.0f / 2147483648.0f);
+}
+static void render_noise(uint32_t n)
+{
+    const int type = par[P_NZTYPE];
+    const float soft = (float)par[P_NZSOFT] * 0.01f, move = (float)par[P_NZMOVE] * 0.01f,
+                lvb = bg_lv >= 0.0f ? fm_clampf(bg_lv, 0.0f, 1.0f) : 0.5f,
+                follow = 1.0f - move * (1.0f - lvb) * 0.85f,             /* with the breath */
+                tgt = en_playing ? (float)(par[P_NZLVL] * par[P_NZLVL]) * 0.00006f * follow : 0.0f;
+    uint32_t j;
+    int i;
+    if (tgt <= 0.0f && nz.amp < 1e-6f) {
+        nz.amp = 0.0f;
+        return;
+    }
+    if (!nz.nz2)
+        nz.nz2 = 0x9E3779B9u;
+    if (type == 0) {                            /* white: two one-poles, closing with Soft */
+        const float fc = 16000.0f * fm_exp2f(-3.9f * soft) * (0.75f + 0.25f * follow),
+                    a = 1.0f - fm_expf(-FM_TWO_PI * fc * (1.0f / EN_SR)), comp = 0.8f + 1.6f * soft;
+        for (j = 0; j < n; j++) {
+            nz.amp += (tgt - nz.amp) * 0.0005f;
+            nz.lp[0] += (bnoise() - nz.lp[0]) * a;
+            nz.lp[1] += (nz.lp[0] - nz.lp[1]) * a;
+            nz.lp[2] += (noise_r() - nz.lp[2]) * a;
+            nz.lp[3] += (nz.lp[2] - nz.lp[3]) * a;
+            mixl[j] += nz.lp[1] * nz.amp * comp;
+            mixr[j] += nz.lp[3] * nz.amp * comp;
+        }
+    } else if (type == 1) {                     /* rain: a hiss, and drops */
+        const float fc = 9000.0f * fm_exp2f(-2.4f * soft), a = 1.0f - fm_expf(-FM_TWO_PI * fc * (1.0f / EN_SR)),
+                    rate = (70.0f + 90.0f * follow) * (1.0f / EN_SR);   /* drops a second */
+        for (j = 0; j < n; j++) {
+            float l, r, dl = 0.0f, dr = 0.0f;
+            nz.amp += (tgt - nz.amp) * 0.0005f;
+            nz.lp[4] += (bnoise() - nz.lp[4]) * a;   /* two poles: Soft darkens it properly */
+            nz.lp[0] += (nz.lp[4] - nz.lp[0]) * a;
+            nz.lp[5] += (noise_r() - nz.lp[5]) * a;
+            nz.lp[2] += (nz.lp[5] - nz.lp[2]) * a;
+            nz.lp[1] += (nz.lp[0] - nz.lp[1]) * 0.03f;   /* (a high-pass: what the one-pole leaves) */
+            nz.lp[3] += (nz.lp[2] - nz.lp[3]) * 0.03f;
+            l = (nz.lp[0] - nz.lp[1]) * (0.5f + 0.7f * soft);
+            r = (nz.lp[2] - nz.lp[3]) * (0.5f + 0.7f * soft);
+            if (frand() < rate) {               /* a drop: the quietest voice */
+                int k = 0;
+                for (i = 1; i < NDROP; i++)
+                    if (nz.d[i].amp < nz.d[k].amp)
+                        k = i;
+                {
+                    const float f = (1400.0f + 3600.0f * frand()) * (1.0f - 0.5f * soft), p = frand();
+                    nz.d[k].ph = 0.0f;
+                    nz.d[k].inc = f * (1.0f / EN_SR);
+                    nz.d[k].amp = (0.2f + 0.8f * frand() * frand()) * (1.0f - 0.2f * soft);
+                    nz.d[k].dec = fm_expf(-6.9f / ((0.004f + 0.009f * frand() + 0.006f * soft) * EN_SR));
+                    nz.d[k].gl = 1.0f - p;
+                    nz.d[k].gr = p;
+                }
+            }
+            for (i = 0; i < NDROP; i++)
+                if (nz.d[i].amp > 0.0005f) {
+                    const float x = sine(nz.d[i].ph) * nz.d[i].amp;
+                    nz.d[i].ph += nz.d[i].inc;
+                    nz.d[i].inc *= 1.00004f;    /* a drop rises a little as it rings */
+                    if (nz.d[i].ph >= 1.0f)
+                        nz.d[i].ph -= 1.0f;
+                    nz.d[i].amp *= nz.d[i].dec;
+                    dl += x * nz.d[i].gl;
+                    dr += x * nz.d[i].gr;
+                }
+            mixl[j] += (l + dl * 0.6f) * nz.amp * 1.6f;
+            mixr[j] += (r + dr * 0.6f) * nz.amp * 1.6f;
+            rsend[j] += (l + r + (dl + dr) * 0.6f) * nz.amp * 0.4f;
+        }
+        for (i = 0; i < NDROP; i++)
+            if (nz.d[i].amp <= 0.0005f)
+                nz.d[i].amp = 0.0f;
+    } else if (type == 2) {                     /* wind: a band, swept by gusts */
+        float lp;
+        nz.gv += (frand() - 0.5f) * 0.02f;      /* the gusts and the band: slow random walks */
+        nz.gv *= 0.97f;
+        nz.gust = fm_clampf(nz.gust + nz.gv * 0.05f, 0.25f, 1.0f);
+        nz.bv += (frand() - 0.5f) * 0.02f;
+        nz.bv *= 0.97f;
+        nz.band = fm_clampf(nz.band + nz.bv * 0.04f, 0.0f, 1.0f);
+        {
+            const float f = (220.0f + 900.0f * nz.band * nz.gust) * (1.0f - 0.45f * soft), k = 0.55f + 0.9f * soft;
+            svf_coefs(nz.c[0], f, k);
+            svf_coefs(nz.c[1], f * 1.19f, k);
+        }
+        for (j = 0; j < n; j++) {
+            float l, r;
+            nz.amp += (tgt * (0.35f + 0.65f * nz.gust) - nz.amp) * 0.0003f;
+            l = svf_bp(nz.c[0], nz.s[0], bnoise(), &lp);
+            r = svf_bp(nz.c[1], nz.s[1], noise_r(), &lp);
+            mixl[j] += l * nz.amp * 2.2f * (1.0f + 1.2f * soft);   /* (Soft narrows it: its level kept) */
+            mixr[j] += r * nz.amp * 2.2f * (1.0f + 1.2f * soft);
+            rsend[j] += (l + r) * nz.amp * 0.5f;
+        }
+    } else {                                    /* ocean: waves of low-passed noise */
+        float lp, env;
+        if (nz.wlen <= 0.0f)
+            nz.wlen = 11.0f;
+        nz.wph += (float)n / (nz.wlen * EN_SR);
+        if (nz.wph >= 1.0f) {
+            nz.wph -= 1.0f;
+            nz.wlen = 9.0f + 4.0f * frand();
+        }
+        env = nz.wph < 0.4f ? nz.wph * 2.5f : 1.0f - (nz.wph - 0.4f) * (1.0f / 0.6f);   /* in, then the wash out */
+        env = env * env * (3.0f - 2.0f * env);
+        env = env * (1.0f - move) + lvb * move;  /* Move: the breath's own waves */
+        nz.wave += (env - nz.wave) * 0.05f;
+        {
+            const float f = (180.0f + 1500.0f * nz.wave * fm_sqrtf(nz.wave)) * (1.0f - 0.5f * soft);
+            svf_coefs(nz.c[0], f, 1.1f);
+            svf_coefs(nz.c[1], f * 1.12f, 1.1f);
+        }
+        for (j = 0; j < n; j++) {
+            float l, r;
+            const float lv = (0.18f + 0.82f * nz.wave) * (en_playing ? (float)(par[P_NZLVL] * par[P_NZLVL]) * 0.00006f : 0.0f);
+            nz.amp += (lv - nz.amp) * 0.0005f;
+            svf_bp(nz.c[0], nz.s[0], bnoise(), &l);
+            svf_bp(nz.c[1], nz.s[1], noise_r(), &r);
+            mixl[j] += l * nz.amp * 2.0f;
+            mixr[j] += r * nz.amp * 2.0f;
+            rsend[j] += (l + r) * nz.amp * 0.6f;
+        }
+        (void)lp;
+    }
+    for (i = 0; i < 8; i++)
+        nz.lp[i] = fm_flush(nz.lp[i]);
+    for (i = 0; i < 2; i++) {
+        nz.s[i][0] = fm_flush(nz.s[i][0]);
+        nz.s[i][1] = fm_flush(nz.s[i][1]);
+    }
+}
+
 static void render_breath(uint32_t n);
 /* ------------------------------------------------------------------ binaural --- */
 /* Two pure tones, the carrier in the left ear and the carrier plus the beat in the right: in headphones the beat is
@@ -2758,7 +3006,7 @@ static void render_binaural(uint32_t n)
     bin_beat += (beat_t - bin_beat) * fm_minf(k / 4.0f, 1.0f);
     en_bin_beat = bin_beat;
     mv = (float)par[P_BINMOVE] * 0.01f;
-    bin_lfo += k * (float)(par[P_TEMPO] > 0 ? par[P_TEMPO] : 60) / (60.0f * 32.0f);   /* 8 bars a turn */
+    bin_lfo += k * breath_bpm / (60.0f * 32.0f);   /* 8 bars a turn */
     if (bin_lfo >= 1.0f)
         bin_lfo -= 1.0f;
     amp_t = en_playing && lv ? (float)lv * (float)lv * 0.000011f : 0.0f;   /* 50: about 24 dB under the music */
@@ -2785,14 +3033,69 @@ static void render_binaural(uint32_t n)
     }
 }
 
+/* where an LFO is (0..1): a breath (the inhale's top at the half), or so many of the breath's bars */
+static float lfo_phase(int rate)
+{
+    if (rate <= 0) {
+        if (bs_dir == BG_IN)
+            return 0.5f * bs_x;
+        if (bs_dir == BG_OUT)
+            return 0.5f + 0.5f * bs_x;
+        return bs_dir == BG_HELD ? (bs_x < 0.0f ? 0.0f : lfo_pad.p) : 0.0f;
+    } else {
+        static const float BARS[8] = {0.0f, 1.0f, 2.0f, 4.0f, 8.0f, 16.0f, 32.0f, 64.0f};
+        const float pos = ((float)sixteenth + (float)pulse * (1.0f / 6.0f)) * (1.0f / 16.0f) / BARS[rate & 7];
+        return pos - (float)(int)pos;
+    }
+}
+static float lfo_run(lfo_t *l, int rate, int shape, int depth)
+{
+    const float p = lfo_phase(rate), was = l->p;
+    float v;
+    if (p < was - 0.5f) {                       /* a new cycle: Random's and Drift's next values */
+        l->r0 = l->r1;
+        l->r1 = frand() * 2.0f - 1.0f;
+    }
+    l->p = p;
+    switch (shape) {
+    case 1: v = p < 0.5f ? 4.0f * p - 1.0f : 3.0f - 4.0f * p; break;   /* triangle */
+    case 2: v = 2.0f * p - 1.0f; break;                                 /* saw */
+    case 3: v = p < 0.5f ? 1.0f : -1.0f; break;                         /* square */
+    case 4: v = l->r1; break;                                           /* random: a new value each cycle */
+    case 5: v = l->r0 + (l->r1 - l->r0) * (0.5f - 0.5f * fm_cosf(FM_PI * p)); break;   /* drift: smoothly between */
+    default: v = -fm_cosf(FM_TWO_PI * p); break;                        /* sine: low at the start, high at the half */
+    }
+    l->out += (v * (float)depth * 0.01f - l->out) * 0.25f;   /* a little smoothing: no clicks on the square */
+    return l->out;
+}
+static void lfos(void)
+{
+    const float a = lfo_run(&lfo_pad, par[P_PLRATE], par[P_PLSHAPE], par[P_PLDEPTH]),
+                b = lfo_run(&lfo_dr, par[P_DLRATE], par[P_DLSHAPE], par[P_DLDEPTH]);
+    const int pd = par[P_PLDEST], dd = par[P_DLDEST];
+    en_lfo[0] = a;
+    en_lfo[1] = b;
+    pad_lfo_filter = pd == 0 ? 2.0f * a : 0.0f;                  /* +-2 octaves */
+    pad_lfo_level = pd == 1 ? 1.0f - 0.35f * (fm_fabsf(a) - a) - 0.2f * fm_fabsf(a) : 1.0f;
+    pad_lfo_pan = pd == 2 ? a : 0.0f;
+    pad_pitch = pd == 3 ? fm_exp2f(a * (30.0f / 1200.0f)) : 1.0f;   /* +-30 cents */
+    dr_lfo_cut = dd == 0 ? 1.6f * b : 0.0f;                      /* +-1.6 octaves */
+    dr_lfo_pitch = dd == 1 ? fm_exp2f(b * (25.0f / 1200.0f)) : 1.0f;
+    dr_lfo_level = dd == 2 ? 1.0f - 0.35f * (fm_fabsf(b) - b) - 0.2f * fm_fabsf(b) : 1.0f;
+    dr_lfo_drive = dd == 3 ? 1.2f * b : 0.0f;
+}
+
+static void render_noise(uint32_t n);
 static void render_chunk(int32_t *out, uint32_t n, float gain)
 {
     uint32_t j;
     const float rg = rev_send * rev_in_gain * (1.0f - 0.25f * arcm), eg = echo_send;
     for (j = 0; j < n; j++)
         mixl[j] = mixr[j] = rsend[j] = esend[j] = 0.0f;
+    lfos();
     render_pad(n);
     render_bass(n);
+    render_noise(n);
     render_bells(n);
     render_sym(n);
     render_drums(n);
@@ -3108,7 +3411,8 @@ static void breath_step(void)
     {
         float beats;
         bs_dir = en_playing ? bg_phase(&bgw, &bs_x, &beats) : BG_FREE;
-        bs_secs = beats * 60.0f / (float)(par[P_TEMPO] > 0 ? par[P_TEMPO] : 60);
+        bs_secs = beats * 60.0f / (breath_bpm > 1.0f ? breath_bpm : 60.0f);
+        en_bg_hold = bs_dir == BG_HELD ? bs_secs * (1.0f - bs_x) : -1.0f;   /* the hold's countdown */
     }
     bg_rhythm = (par[P_SESSION] <= 0 && bg_pat == BG_PFREE) || bgw.kind == BG_ROUND;   /* (Endless: rounds only) */
     dark += ((bgw.kind == BG_BREAK || bgw.kind == BG_SPACE ? 1.0f : 0.0f) - dark) * 0.0015f;   /* ~4 s */
@@ -3183,8 +3487,11 @@ void en_render(int32_t *out, uint32_t n, uint32_t gain_q12)
 {
     const float gain = (float)gain_q12 * (1.0f / 4096.0f) * 2.0f;
     drain();
-    if (en_ext && ++ext_age > 100u)
+    clk_now += n;
+    if (en_ext && ++ext_age > 100u) {
         en_ext = 0;
+        ext_lost();
+    }
     while (n) {
         uint32_t k = n > BLK ? BLK : n;
         int timed = en_playing && !en_ext;

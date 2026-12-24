@@ -266,6 +266,30 @@ Not yet (planned): dry drums and bass at the dance paces; per-instrument effects
 - Cost (instructions, the heaviest settings): ambient +1.6%, dance with Stab, Saw and House about the same as before.
 - Saves from the held-notes build carry over (the two new settings at their defaults: Drone or Saw, House).
 
+## Batch of December 24, afternoon
+
+- **The loops are saved apart** (store object OBJ_LOOPS at 0xDA000, a sector pair in the data area), freeing the
+  project for more settings; written only when they change. Saves from every earlier build carry over.
+- **The engine's command queue: 256** (was 64). A preset change sends every setting at once, and with 71 settings the
+  queue could drop the commands after it (a Stop, say).
+- **Organic kit** in place of Latin: a softer clap on two and four, a softer shaker a touch late, a few congas.
+- **Snap in** (Setup): MIDI notes off the scale play the nearest note in it (a tie: up); the note-off follows.
+- **A clock leads the tempo**: BreatheFM measures it each beat and follows it, any tempo; from 88 BPM up (back below
+  84) it is in the groove with the breath at half. Clock in: **Auto** (that, new default; an old "As sent" save is
+  Auto), Half, As sent. Pace shows "Clk 122" while a clock comes in; without one, the Pace knob again.
+- **The groove's colours**: darker, a purple accent, white text, whenever the groove is on (a dance pace or a clock).
+- **The hold's countdown** (Breath page): its time left, big, in the left column; the last three seconds in the
+  accent with INHALE NEXT, the same under the seed.
+- **LFO pages** (the LFO button; the Bass moved to SEQ's second press): the pad's and the drone's. Rate: a breath
+  (low at its start, high at the top of the inhale) or 1 to 64 of the breath's bars; Depth; Shape: Sine, Triangle,
+  Saw, Square, Random (a new value each cycle), Drift (smoothly between random values); Target: the pad's Filter
+  (+-2 octaves), Level, Pan, Pitch (+-30 cents); the drone's Cutoff (+-1.6 octaves), Pitch (+-25 cents), Level, Drive.
+- **Noise** (a page on SELECT, after Binaural): White, Rain (a hiss and drops), Wind (a band swept by gusts), Ocean
+  (waves of 9 to 13 s, or with Move up the breath's own). Soft: darker and smoother, the level kept. Move: how much
+  it rises and falls with the breath. All generated in code, no recordings.
+- Setup's Lights moved under SETUP held (the fourth knob).
+- Cost (instructions, the heaviest ambient settings): +2.6%, or +9.5% with Rain and both LFOs running.
+
 ## Not yet
 
 - The drone and binaural layer, RISE phases, mood and energy: milestone 3.

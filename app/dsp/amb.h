@@ -73,6 +73,11 @@ enum {
                                                        * (free or sixteenths), and whether the garden's bells play with it */
     P_BSND, P_KIT,                                    /* the bass's sound (a list by the pace) and the dance paces' drum kit:
                                                        * a piece's, though they sit past the player's */
+    P_PLRATE, P_PLDEPTH, P_PLSHAPE, P_PLDEST,         /* the pad's LFO: rate (a breath, or bars), depth, shape, target */
+    P_DLRATE, P_DLDEPTH, P_DLSHAPE, P_DLDEST,         /* the drone's (the bass's) */
+    P_NZLVL, P_NZTYPE, P_NZSOFT, P_NZMOVE,            /* the noise: level, type (White, Rain, Wind, Ocean), soft, how
+                                                       * much it moves with the breath */
+    P_MSNAP,                                          /* MIDI in snapped to the scale (the player's) */
     P_NPARAMS
 };
 typedef struct {
@@ -134,6 +139,10 @@ void en_midi_out(uint32_t st, uint32_t d1, uint32_t d2);
 
 /* state for the screen (UI) */
 extern volatile uint8_t en_playing, en_frozen, en_ext;
+extern volatile float en_ext_bpm;               /* the incoming clock's tempo (0: none, or not measured yet) */
+extern volatile uint8_t en_dance;               /* the groove (the dance paces, or a clock of 88 BPM and up) */
+extern volatile float en_bg_hold;               /* seconds left in a held breath (-1: not holding) */
+extern volatile float en_lfo[2];                /* the pad's and the drone's LFO now: -1..1 times its depth */
 extern volatile uint8_t en_chord[EN_NPAD];     /* the chord's notes (MIDI), pad voices' targets */
 extern volatile uint8_t en_chord_root;         /* the chord's root, MIDI pitch class 0..11 */
 extern volatile uint8_t en_chord_n;            /* its distinct tones: 3 or 4 */
@@ -154,7 +163,7 @@ extern volatile float en_pad_amp[EN_NPAD];     /* and how loud */
 /* the Breath Grid (breathgrid.h): where the session is, and the breath's level (-1: the pad breathes free) */
 #define EN_NPIECE_PARAMS P_SESSION              /* the pieces' recipes stop here; the Breath Grid's are the player's */
 #define EN_PLAYER_PAR(p) \
-    ((p) == P_TUNE || (p) == P_MIDI || (p) == P_TEMPO || ((p) >= EN_NPIECE_PARAMS && (p) != P_BSND && (p) != P_KIT))
+    ((p) == P_TUNE || (p) == P_MIDI || (p) == P_TEMPO || ((p) >= EN_NPIECE_PARAMS && ((p) < P_BSND || (p) >= P_MSNAP)))
                                                /* the player's, kept when the piece changes: BreatheFM's breath and its tempo */
 extern volatile float en_bin_beat;
 #define EN_NPACE 16

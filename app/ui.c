@@ -20,18 +20,21 @@
  * second press goes to the other (HOME: Breath, Garden; ENV: Pad, Breathing; GLO: Setup, Tide). SELECT steps
  * through them in VIEW_ORDER */
 enum { V_GARDEN, V_PAD, V_BELLS, V_BASS, V_PULSE, V_SPACE, V_SETUP, V_BREATH, V_BPAD, V_TIDE, V_JOURNEY, V_BIN,
-       V_LOOP, NVIEWS };
+       V_LOOP, V_PLFO, V_DLFO, V_NOISE, NVIEWS };
 static const char *const VIEW_NAME[NVIEWS] = {"Garden", "Pad", "Bells", "Bass", "Pulse", "Space", "Setup",
-                                              "Breath", "Breathing", "Tide", "Journey", "Binaural", "Loop"};
-static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_ENV, B_ARP, B_LFO, B_SEQ, B_FX, B_GLO, B_HOME, B_ENV, B_GLO,
-                                         B_ARP, B_FX, B_ARP};
-/* SELECT's order: what's played first (the breath, its sound, binaural, the instruments), then what's set (the
- * space, the journey, the tide, the garden, setup) */
-static const uint8_t VIEW_ORDER[NVIEWS] = {V_BREATH, V_BPAD, V_BIN, V_PAD, V_BELLS, V_LOOP, V_BASS, V_PULSE,
-                                           V_SPACE, V_JOURNEY, V_TIDE, V_GARDEN, V_SETUP};
-static const uint8_t VIEW_FIRST[NVIEWS] = {0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0};   /* 1: its button's first page (else its second) */
-#define BREATH_VIEW(v) ((v) >= V_BREATH && (v) != V_LOOP)
-#define UI_DANCE() (proj.par[P_PACE] >= 8)      /* the dance paces: the Loop page is there (ARP again, and SELECT) */
+                                              "Breath", "Breathing", "Tide", "Journey", "Binaural", "Loop",
+                                              "Pad LFO", "Drone LFO", "Noise"};
+/* LFO: the pad's LFO, again the drone's; SEQ: the Pulse, again the Bass; Noise: SELECT only */
+static const uint8_t VIEW_BTN[NVIEWS] = {B_HOME, B_ENV, B_ARP, B_SEQ, B_SEQ, B_FX, B_GLO, B_HOME, B_ENV, B_GLO,
+                                         B_ARP, B_FX, B_ARP, B_LFO, B_LFO, 0xFF};
+/* SELECT's order: what's played first (the breath, its sound, binaural, noise, the instruments and their LFOs), then
+ * what's set (the space, the journey, the tide, the garden, setup) */
+static const uint8_t VIEW_ORDER[NVIEWS] = {V_BREATH, V_BPAD, V_BIN, V_NOISE, V_PAD, V_PLFO, V_BELLS, V_LOOP, V_BASS,
+                                           V_DLFO, V_PULSE, V_SPACE, V_JOURNEY, V_TIDE, V_GARDEN, V_SETUP};
+static const uint8_t VIEW_FIRST[NVIEWS] = {0, 1, 1, 0, 1, 1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0};   /* 1: its button's first page (else its second) */
+#define BREATH_VIEW(v) ((v) >= V_BREATH && (v) <= V_BIN)
+#define UI_DANCE() (en_dance)                   /* the groove (the dance paces, or a clock of 88 BPM up): the Loop page is
+                                                 * there (ARP again, and SELECT), the screen purple */
 static int view_pos(int v)                     /* where a page is in VIEW_ORDER */
 {
     int i;
@@ -49,13 +52,16 @@ static const uint8_t VIEW_KNOB[NVIEWS][4] = {
     {P_BASS, P_BSND, P_BASSOCT, P_GLIDE},
     {P_PULSE, P_HITS, P_SWING, K_HATS},
     {P_ECHO, P_ETIME, P_REVERB, P_SIZE},
-    {P_ROOT, P_TUNE, P_MIDI, K_LEDS},
+    {P_ROOT, P_TUNE, P_MIDI, P_MSNAP},
     {P_SESSION, P_BPAT, P_BROUND, P_BBREAK},
     {P_BSOUND, P_BSLEVEL, P_BDIP, P_AIR},
     {P_BLFO, P_BLDEPTH, P_PUMP, P_CLKDIV},
     {P_MOOD, P_RCHANGE, P_MORPH, P_BSHAPE},
     {P_BINLVL, P_BINCAR, P_BINSTATE, P_BINMOVE},
     {P_BELLS, P_LLEN, P_LSNAP, P_LWITH},
+    {P_PLRATE, P_PLDEPTH, P_PLSHAPE, P_PLDEST},
+    {P_DLRATE, P_DLDEPTH, P_DLSHAPE, P_DLDEST},
+    {P_NZLVL, P_NZTYPE, P_NZSOFT, P_NZMOVE},
 };
 static const char *const KNOB_LABEL[NVIEWS][4] = {
     {"Pace", "Evolve", "Motion", "Drift"},
@@ -64,22 +70,53 @@ static const char *const KNOB_LABEL[NVIEWS][4] = {
     {"Level", "Sound", "Octave", "Glide"},
     {"Level", "Hits", "Swing", "Hats"},
     {"Echo", "Echo time", "Reverb", "Size"},
-    {"Root", "Tune", "MIDI out", "Lights"},
+    {"Root", "Tune", "MIDI out", "Snap in"},
     {"Session", "Pattern", "Round", "Break"},
     {"Sound", "Level", "Dip", "Focus"},
     {"Tide", "Depth", "Pump", "Clock in"},
     {"Mood", "Rounds", "Morph", "Shape"},
     {"Level", "Carrier", "State", "Movement"},
     {"Level", "Length", "Snap", "Garden"},
+    {"Rate", "Depth", "Shape", "Target"},
+    {"Rate", "Depth", "Shape", "Target"},
+    {"Level", "Type", "Soft", "Move"},
 };
 /* the Breath page with a session running: the session's own knobs (no pattern or round of its own) */
 static const uint8_t SESSION_KNOB[4] = {P_SESSION, P_MOOD, P_BINLVL, P_BINSTATE};
 static const char *const SESSION_LABEL[4] = {"Session", "Mood", "Binaural", "State"};
+static uint32_t ui_btn_held(void);
+/* Snap in (Setup): a MIDI note off the scale moves to the nearest in it (a tie: up), and its note-off follows */
+static uint8_t snap_was[128];
+static int snap_in(int n)
+{
+    int d, m = n;
+    if (proj.par[P_MSNAP] && n >= 0 && n < 128) {
+        const int root = proj.par[P_ROOT];
+        for (d = 0; d < 7; d++) {
+            if (proj.pool >> (((n + d - root) % 12 + 12) % 12) & 1u) {
+                m = n + d;
+                break;
+            }
+            if (d && proj.pool >> (((n - d - root) % 12 + 12) % 12) & 1u) {
+                m = n - d;
+                break;
+            }
+        }
+        if (m > 127)
+            m -= 12;
+    }
+    if (n >= 0 && n < 128)
+        snap_was[n] = (uint8_t)m;
+    return m;
+}
+static int snap_off(int n) { return n >= 0 && n < 128 && snap_was[n] ? snap_was[n] : n; }
 static int vknob(int v, int i)
 {
+    if (v == V_SETUP && i == 3 && (ui_btn_held() >> B_GLO & 1u))
+        return K_LEDS;                           /* SETUP held: the fourth knob is Lights */
     if (v == V_JOURNEY && i == 1 && proj.par[P_SESSION] == BG_ENDLESS)
         return P_EVERY;                          /* Endless: morph every so many rounds (it always morphs) */
-    if (v == V_PULSE && i == 1 && proj.par[P_PACE] >= 8)
+    if (v == V_PULSE && i == 1 && UI_DANCE())
         return P_KIT;                            /* the dance paces: the kit (Hits shapes the ambient patterns) */
     return v == V_BREATH && bg_template(proj.par[P_SESSION]) ? SESSION_KNOB[i] : VIEW_KNOB[v][i];
 }
@@ -87,30 +124,44 @@ static const char *vlabel(int v, int i)
 {
     if (v == V_JOURNEY && i == 1 && proj.par[P_SESSION] == BG_ENDLESS)
         return "Every";
-    if (v == V_PULSE && i == 1 && proj.par[P_PACE] >= 8)
+    if (v == V_PULSE && i == 1 && UI_DANCE())
         return "Kit";
+    if (v == V_SETUP && i == 3 && (ui_btn_held() >> B_GLO & 1u))
+        return "Lights";
     return v == V_BREATH && bg_template(proj.par[P_SESSION]) ? SESSION_LABEL[i] : KNOB_LABEL[v][i];
 }
 
 /* the screen's colours: Explore With Casey's (its site: near-black #2C2C2C, stone #9B9277, cream #E9E5E1, orange
  * #EA4513). Dark greys behind; cream for the text, stone for what's quieter; deep orange for the accent and the
  * inhale, light stone for the exhale, cream for a held breath. Each layer has a dark tint for the shapes at rest */
-#define K_BG RGB(30, 30, 30)
-#define K_PANEL RGB(44, 44, 44)
-#define K_LINE RGB(72, 69, 62)
-#define K_DIM RGB(155, 146, 119)
-#define K_TEXT RGB(233, 229, 225)
-#define K_ACC RGB(234, 69, 19)           /* the accent: the page, the knob being turned, a message's word */
-#define K_BELL RGB(240, 128, 72)
-#define K_BELL_T RGB(88, 56, 42)
-#define K_PAD RGB(200, 192, 168)
-#define K_PAD_T RGB(66, 63, 56)
-#define K_PULSE RGB(155, 146, 119)
-#define K_PULSE_T RGB(58, 56, 50)
-#define K_BASS RGB(190, 84, 36)
-#define K_BASS_T RGB(72, 46, 36)
-#define K_FROST RGB(233, 229, 225)
-#define K_FROST_T RGB(84, 80, 74)
+enum { KC_BG, KC_PANEL, KC_LINE, KC_DIM, KC_TEXT, KC_ACC, KC_BELL, KC_BELL_T, KC_PAD, KC_PAD_T, KC_PULSE, KC_PULSE_T, KC_BASS,
+       KC_BASS_T, KC_FROST, KC_FROST_T, KC_N };
+static const uint16_t UI_PAL[2][KC_N] = {
+    {RGB(30, 30, 30), RGB(44, 44, 44), RGB(72, 69, 62), RGB(155, 146, 119), RGB(233, 229, 225), RGB(234, 69, 19),
+     RGB(240, 128, 72), RGB(88, 56, 42), RGB(200, 192, 168), RGB(66, 63, 56), RGB(155, 146, 119), RGB(58, 56, 50),
+     RGB(190, 84, 36), RGB(72, 46, 36), RGB(233, 229, 225), RGB(84, 80, 74)},
+    /* the groove (BreatheFM): darker, a purple accent, white text */
+    {RGB(14, 12, 20), RGB(30, 26, 42), RGB(58, 50, 82), RGB(150, 140, 188), RGB(248, 248, 252), RGB(150, 82, 255),
+     RGB(196, 140, 255), RGB(56, 40, 82), RGB(208, 200, 236), RGB(58, 54, 78), RGB(150, 140, 188), RGB(48, 44, 66),
+     RGB(124, 72, 232), RGB(46, 34, 74), RGB(248, 248, 252), RGB(78, 74, 98)},
+};
+static const uint16_t *ui_pal = UI_PAL[0];
+#define K_BG (ui_pal[KC_BG])
+#define K_PANEL (ui_pal[KC_PANEL])
+#define K_LINE (ui_pal[KC_LINE])
+#define K_DIM (ui_pal[KC_DIM])
+#define K_TEXT (ui_pal[KC_TEXT])
+#define K_ACC (ui_pal[KC_ACC])                      /* the accent: the page, the knob being turned, a message's word */
+#define K_BELL (ui_pal[KC_BELL])
+#define K_BELL_T (ui_pal[KC_BELL_T])
+#define K_PAD (ui_pal[KC_PAD])
+#define K_PAD_T (ui_pal[KC_PAD_T])
+#define K_PULSE (ui_pal[KC_PULSE])
+#define K_PULSE_T (ui_pal[KC_PULSE_T])
+#define K_BASS (ui_pal[KC_BASS])
+#define K_BASS_T (ui_pal[KC_BASS_T])
+#define K_FROST (ui_pal[KC_FROST])
+#define K_FROST_T (ui_pal[KC_FROST_T])
 
 static struct {
     uint8_t view;
@@ -602,9 +653,10 @@ static void midi_in(void)
         if (st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu)
             en_clock(st == 0xF8u ? EN_CLK_TICK : st == 0xFAu ? EN_CLK_START : st == 0xFBu ? EN_CLK_CONTINUE : EN_CLK_STOP);
         else if (st == 0x80u || (st == 0x90u && !v))   /* a note let go */
-            en_bell_off((int)n);
+            en_bell_off(snap_off((int)n));
         else if (st == 0x90u && v) {
-            en_bell((int)n, (int)v);             /* any page: a MIDI keyboard (or an arp) plays the bells */
+            en_bell(snap_in((int)n), (int)v);    /* any page: a MIDI keyboard (or an arp) plays the bells (Snap in:
+                                                  * on the scale) */
         }
     }
 }
@@ -733,6 +785,8 @@ static void input(void)
     for (i = 0; i < 4; i++)
         if ((e = plat_enc(EN_K1 + (int)i)) != 0) {
             turn(EN_K1 + (int)i, vknob(ui.view, (int)i), e);
+            if (ui.btn >> B_GLO & 1u)            /* turned with SETUP held: letting go of it changes no page */
+                ui.btn_used |= 1u << B_GLO;
             ui.touched = (int8_t)i;
             ui.touch_until = plat_ms() + 1200u;
             ui.act_t = ui.turn_t = plat_ms();
@@ -1078,7 +1132,7 @@ static void draw_ring(void)
 
 static void draw_meters(void)                    /* left: the four layers */
 {
-    static const uint16_t C[4] = {K_PAD, K_BELL, K_BASS, K_PULSE}, T[4] = {K_PAD_T, K_BELL_T, K_BASS_T, K_PULSE_T};
+    const uint16_t C[4] = {K_PAD, K_BELL, K_BASS, K_PULSE}, T[4] = {K_PAD_T, K_BELL_T, K_BASS_T, K_PULSE_T};
     float lv[4], bm = 0.0f, dm = 0.0f;
     int i;
     for (i = 0; i < EN_NLOOP; i++)
@@ -1145,8 +1199,8 @@ static int help_lines(int b, const char *l[HELP_LINES])
             L(" ROUNDS, MORPH, SHAPE");
         }
         break;
-    case B_LFO: L("THE BASS"); L("LEVEL, SOUND, OCTAVE, GLIDE"); L(" SOUND: DRONE, FIFTHS, SINE"); L(" (DANCE: SAW, SQUARE, SUB)"); break;
-    case B_SEQ: L("THE PULSE"); L("LEVEL, HITS, SWING, HATS"); L(" DANCE PACES: HITS IS KIT:"); L(" HOUSE, LATIN, PLAIN"); break;
+    case B_LFO: L("THE PAD'S LFO: RATE, DEPTH,"); L(" SHAPE, TARGET"); L("AGAIN: THE DRONE'S LFO"); L(" RATE: A BREATH, OR BARS"); break;
+    case B_SEQ: L("THE PULSE: LEVEL, HITS (KIT"); L(" IN THE GROOVE), SWING, HATS"); L("AGAIN: THE BASS: LEVEL,"); L(" SOUND, OCTAVE, GLIDE"); break;
     case B_FX: L("THE SPACE: ECHO, ECHO TIME,"); L(" REVERB, SIZE"); L("AGAIN: BINAURAL"); break;
     case B_GLO: L("SETUP: ROOT, TUNE,"); L(" MIDI OUT, LIGHTS"); L("AGAIN: THE TIDE"); L("HELD + A KEY: SCALE NOTE"); break;
     case B_EDIT: L("THE NEXT CHORD,"); L("ON THE NEXT BAR"); break;
@@ -1296,6 +1350,26 @@ static void draw_breath(void)
     } else if (kind == BG_CLOSE) {
         cv_text(10, 58, &FONT_S, "In, pause, long out", K_DIM);
     }
+    if (dir == BG_HELD && en_bg_hold >= 0.0f && en_bg_level >= 0.0f) {   /* a hold: its time left, big, the last
+                                                                          * three seconds in the accent (the cue) */
+        const int left = (int)(en_bg_hold + 0.999f);
+        i = 0;
+        if (left >= 60) {
+            itoa_u((uint32_t)(left / 60), v);
+            for (; v[i]; i++)
+                ;
+            v[i++] = ':';
+            v[i++] = (char)('0' + left % 60 / 10);
+            v[i++] = (char)('0' + left % 10);
+            v[i] = 0;
+        } else {
+            itoa_u((uint32_t)left, v);
+        }
+        cv_rect(8, 76, 128, 22, K_BG);           /* (over a round's lines, if any) */
+        x = cv_text(10, 78, &FONT_L, v, left <= 3 ? K_ACC : K_TEXT);
+        cv_text(x + 6, 86, &FONT_XS, left <= 3 ? "INHALE NEXT" : left >= 60 ? "LEFT IN THE HOLD" : "S LEFT IN THE HOLD",
+                left <= 3 ? K_ACC : K_DIM);
+    }
     /* the phrase: eight bars, the one we're in lit */
     bar8 = (int)en_bg_bar % 8;
     for (i = 0; i < 8; i++)
@@ -1316,8 +1390,12 @@ static void draw_breath(void)
     } else if (tmpl) {
         cv_text(10, 120, &FONT_B, "COMPLETE", K_TEXT);
     }
-    if (DIR[dir][0] && en_bg_level >= 0.0f)                  /* the breath, under the seed */
+    if (dir == BG_HELD && en_bg_hold >= 0.0f && en_bg_level >= 0.0f) {   /* a hold: under the seed, the cue */
+        const int left = (int)(en_bg_hold + 0.999f);
+        text_c((int32_t)GX, 104, &FONT_B, left <= 3 ? "INHALE NEXT" : "HOLD", left <= 3 ? K_ACC : K_FROST);
+    } else if (DIR[dir][0] && en_bg_level >= 0.0f) {         /* the breath, under the seed */
         text_c((int32_t)GX, 104, &FONT_B, DIR[dir], dir == BG_HELD ? K_FROST : dir == BG_OUT ? K_PAD : K_ACC);
+    }
     if (proj.par[P_BINLVL]) {                     /* binaural: the carrier and the beat now */
         int tb = (int)(en_bin_beat * 10.0f + 0.5f);
         en_param_text(P_BINCAR, proj.par[P_BINCAR], t);
@@ -1405,7 +1483,8 @@ static void draw_main(void)
     if (ui.frame % 3u)                           /* the garden moves slowly: 20 frames a second is plenty */
         return;
     if (BREATH_VIEW(ui.view) && !ui.help) {     /* the breath pages: the breath */
-        h = hash(hash(hash(0x42524541u, (uint32_t)(en_bg_level * 48.0f + 2.0f) | (uint32_t)en_bg_dir << 8 |
+        h = hash(hash(hash(0x42524541u ^ (uint32_t)(en_bg_hold + 2.0f) * 2654435761u,   /* the hold's seconds */
+                           (uint32_t)(en_bg_level * 48.0f + 2.0f) | (uint32_t)en_bg_dir << 8 |
                                             (uint32_t)en_bg_kind << 12 | (uint32_t)en_bg_pat << 16 |
                                             (uint32_t)en_bg_round << 20),
                       (uint32_t)en_bg_bar | (((uint32_t)(en_bg_left * 0.25f) << 16) ^ ((uint32_t)en_bg_breaths << 8) ^
@@ -2003,6 +2082,13 @@ void ui_init(void)
 
 void ui_frame(void)
 {
+    {                                            /* the groove: the screen purple (every band drawn again) */
+        const uint16_t *want = UI_PAL[UI_DANCE() ? 1 : 0];
+        if (want != ui_pal) {
+            ui_pal = want;
+            ui.sig[0] = ui.sig[1] = ui.sig[2] = 0x5EEDu;
+        }
+    }
     input();
     settle_tick();
     morph_step();
@@ -2018,3 +2104,4 @@ void ui_frame(void)
 }
 
 void ui_input_only(void) { input(); }
+static uint32_t ui_btn_held(void) { return ui.btn; }

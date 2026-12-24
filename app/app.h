@@ -16,11 +16,12 @@
 #endif
 
 /* the store: the project at 0xFC000 and the panel calibration at 0xDC000, where AMB-1 0.9 kept them (an update keeps
- * the pieces) */
-enum { OBJ_PROJ, OBJ_PANEL, OBJ_NOBJ };
-#define APP_STORE_MAP {0xFC000u, 0xDC000u}
+ * the pieces); BreatheFM's recorded loops at 0xDA000, a pair of sectors of their own in the data area */
+enum { OBJ_PROJ, OBJ_PANEL, OBJ_LOOPS, OBJ_NOBJ };
+#define APP_STORE_MAP {0xFC000u, 0xDC000u, 0xDA000u}
 #define PROJ_MAGIC 0x314F4E45u           /* "ENO1" */
-#define PROJ_FORMAT (0x42480000u | P_NPARAMS)   /* BreatheFM: "BH" (notes held; "BG" a loop a preset; "BF") and the number of
+#define PROJ_FORMAT (0x42490000u | P_NPARAMS)   /* BreatheFM: "BI" (the loops saved apart; "BH" notes held; "BG" a loop a
+                                                 * preset; "BF") and the number of
                                                  * settings, so a project saved
                                                  * with another set (an earlier BreatheFM, AMB-1's 4) gives the
                                                  * recipes and the defaults; AMB-1 0.9's format 3 is still carried
@@ -41,8 +42,16 @@ typedef struct {
     uint8_t rsv0[2];
     slot_t slot[NPIECES];                /* every piece as it was left (Tune and MIDI out are global) */
     uint8_t rsv[16];                     /* room to grow */
-    en_lrec_t loop[NPIECES];             /* BreatheFM: each preset's recorded loop (the playing one's is the engine's) */
 } project_t;
+
+/* BreatheFM: each preset's recorded loop (the playing one's is the engine's), saved in OBJ_LOOPS beside the project */
+#define LOOPS_MAGIC 0x504F4F4Cu          /* "LOOP" */
+#define LOOPS_FORMAT 1u
+typedef struct {
+    uint32_t magic, format;
+    en_lrec_t loop[NPIECES];
+} loops_t;
+extern loops_t projl;
 
 extern project_t proj;
 

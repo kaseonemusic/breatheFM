@@ -6,10 +6,11 @@ Changes agreed but held, to batch with the next round of feedback.
 
 ### MIDI and sync (agreed 2026-12-22)
 
-1. **Clock thru to USB.** When BreatheFM follows a clock on the MIDI jack (TRS) or USB, it forwards the clock and
+1. **Clock thru to USB.** (Still to do.) When BreatheFM follows a clock on the MIDI jack (TRS) or USB, it forwards the clock and
    Start/Stop/Continue to USB, so a USB host (the Brick Pro: GrainBrick, OZMA) stays in sync. Today it only sends clock
    while it is the master.
-2. **Clock at the track tempo at the dance paces.** At Pace 90 and up, send and expect 24 ppqn at the track tempo
+2. ~~Clock at the track tempo at the dance paces~~ (done 2026-12-24: the clock leads the tempo; Clock in Auto).
+   Was: **Clock at the track tempo at the dance paces.** At Pace 90 and up, send and expect 24 ppqn at the track tempo
    (Ableton at 120 = Pace 120) in both directions. The Tide page's Clock in (As sent / Half) is then no longer needed
    for the dance paces and can go, or stay for odd cases.
 
@@ -17,7 +18,8 @@ Changes agreed but held, to batch with the next round of feedback.
 
 5. ~~MIDI notes play the bells on every page~~ (done 2026-12-24).
 6. ~~The panel keys play the bells on every page; SETUP held + a key edits the scale~~ (done 2026-12-24).
-7. **Snap to scale for MIDI in** (a setting): a note outside the key moves to the nearest one in it.
+7. ~~Snap to scale for MIDI in~~ (done 2026-12-24: Setup's Snap in).
+   Was: **Snap to scale for MIDI in** (a setting): a note outside the key moves to the nearest one in it.
 
 ### Camelot keys (agreed 2026-12-23)
 
@@ -49,6 +51,16 @@ Changes agreed but held, to batch with the next round of feedback.
     Was: **Drums at the dance paces:** a clap and a perc (conga or shaker), a "House" kit setting.
 15. **Kick links:** the kick opening the bass's and the stabs' filters for a moment.
 Measure each on the heaviest settings before the next.
+
+### Next batches (agreed 2026-12-24)
+
+16. **Pads and drones:** six to eight more pad colours (Dark, Dub, Poly, Hollow, Supersaw, Sine), four or five more
+    drones (Warm, Reese, Pulse, Organ, Rumble); the pad's envelope in Breath Shape's slot.
+17. **Drum patterns by style** (House, Organic house, Deep, Downtempo, Broken, Ambient) and drum drift (every 4-32
+    bars); step editing on the keys later.
+18. **An arp** in the groove (Pattern, Rate, Range, Movement) in place of Density there.
+19. More nature beds if Rain, Wind and Ocean get used (a stream, fire, crickets).
+20. A picture of the LFO on its pages.
 
 ## Later
 

@@ -21,11 +21,12 @@ and falling with the breath, Ocean and Voice breath sounds, the tide, and the br
 | ARP | The Bells (Level, Density, Tone, Sound). Sound has two lists by pace: ambient Bell, Flute, Kalimba, Handpan, Glass; dance (90+) Piano, E.Piano, Organ, Pluck, Stab. Again: **Journey**: Mood, Rounds (Same, Chords, Piece), Morph (a new piece over bars), Shape. At the dance paces (90+), again is the **Loop** page instead: Level, Length (1, 2, 4, 8 bars), Snap (Free, 1/16), Garden (Rest or Play under the loop); Journey stays on SELECT |
 | FX | The Space. Again: **Binaural**: Level, Carrier (Hz), State (Delta to Gamma), Movement |
 | Keys, MIDI in | Play the bells on every page (F4 up with Bell oct; a MIDI keyboard or an arp as sent). The lit keys are the scale |
-| GLO | Setup; held + a key: that note in or out of the scale (the root stays). Again: **Tide**: Tide (Round or bars), Depth, Pump (a sidechain dip on each beat), Clock in (As sent, Half) |
+| GLO | Setup (Root, Tune, MIDI out, **Snap in**: MIDI notes onto the scale; held: the fourth knob is Lights); held + a key: that note in or out of the scale (the root stays). Again: **Tide**: Tide (Round or bars), Depth, Pump (a sidechain dip on each beat), Clock in (As sent, Half) |
 | Garden | Pace (45 to 72 ambient; 90 to 144 the same breath at half, with a dance groove), Evolve, Motion, Drift |
 | REC | On the Loop page: records what the keys play from the next bar, for the loop's length, then plays it back; again while it plays: overdubs a pass; held 1.2 s: clears it. Elsewhere, in a round: ends it on the breath (in, a pause, a long out). Otherwise Freeze |
-| LFO | The **Bass**: Level, Sound (ambient: Drone, Fifths, Sine; dance paces: Saw, Square on the off-beat, Sub held), Octave, Glide |
-| SEQ | The **Pulse**: Level, Hits (at the dance paces: **Kit**: House with clap and shaker, Latin with clap and congas, Plain), Swing, Hats |
+| LFO | The **Pad LFO**: Rate (a breath, or 1 to 64 bars), Depth, Shape (Sine, Triangle, Saw, Square, Random, Drift), Target (Filter, Level, Pan, Pitch). Again: the **Drone LFO** (the bass): Target Cutoff, Pitch, Level, Drive |
+| SEQ | The **Pulse**: Level, Hits (in the groove: **Kit**: House with clap and shaker, Organic with a softer clap, shaker and congas, Plain), Swing, Hats. Again: the **Bass**: Level, Sound (ambient: Drone, Fifths, Sine; groove: Saw, Square on the off-beat, Sub held), Octave, Glide |
+| (SELECT) | **Noise**, after Binaural: Level, Type (White, Rain, Wind, Ocean), Soft (darker and smoother), Move (how much it rises and falls with the breath) |
 | SELECT | Steps through the pages: Breath, Breathing, Binaural, Pad, Bells, Bass, Pulse, Space, then the settings (Journey, Tide, Garden, Setup) |
 
 Sessions: the fourteen templates of The Breath Grid (One Round to Ceremony 120) and Endless. A pattern on its

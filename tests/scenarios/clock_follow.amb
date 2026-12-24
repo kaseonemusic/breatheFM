@@ -1,0 +1,18 @@
+# a clock coming in leads the tempo: at Pace 60, a clock at 119 BPM (21 ms a tick) puts it in the groove, the breath
+# at half; at 60 BPM (42 ms) it stays ambient at the clock's tempo; when the clock stops, the pace again
+wait 300
+par 50 4                 # Pace 60
+expect dance 0
+tap PLAY
+clock 240 21
+expect extbpm 119
+expect dance 1
+wait 1500                # the clock gone: the pace again
+expect extbpm 0
+expect dance 0
+clock 240 42
+expect extbpm 60
+expect dance 0
+par 39 2                 # Clock in: As sent (no groove below 88 either way)
+clock 96 42
+expect dance 0

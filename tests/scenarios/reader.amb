@@ -15,16 +15,25 @@ wait 300
 said Pad page: Level 60, Swell 60, Bright 40, Colour Rhodes
 tap GLO
 wait 300
-said Setup page: Root D, Tune 0, MIDI out On, Lights On
+said Setup page: Root D, Tune 0, MIDI out On, Snap in Off
 # a knob: its name and value, once it settles
 spin K2 3
 wait 300
 said Tune +3
 spin K4 1
 wait 300
+said Snap in Scale
+spin K4 -1
+wait 300
+press GLO                # SETUP held: the fourth knob is Lights
+spin K4 1
+wait 300
 said Lights Keys
 spin K4 -1
 wait 300
+release GLO
+wait 300
+expect view 6            # (turned while held: letting go changes no page)
 # SELECT turns the pages: Setup, back past Garden, Tide and Journey, to Space
 turn SELECT -4
 wait 300

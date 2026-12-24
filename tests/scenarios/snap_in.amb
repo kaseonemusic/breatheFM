@@ -1,0 +1,20 @@
+# Snap in (Setup): a MIDI note off the scale plays the nearest one in it (a tie: up), and its note-off follows it.
+# The default piece is D Dorian: D E F G A B C
+wait 300
+tap PLAY
+expect pool 0x6AD
+out
+midi 90 42 64            # F#4 as sent: Snap in Off
+wait 50
+expect_out USB 91 42 5C
+par 70 1                 # Snap in: Scale
+out
+midi 90 42 64            # F#4 -> G4 (a tie between F and G: up)
+wait 50
+expect_out USB 91 43 5C
+midi 90 3D 64            # C#4 -> D4 (C and D: up)
+wait 50
+expect_out USB 91 3E 5C
+midi 90 45 64            # A4 is in the scale: as sent
+wait 50
+expect_out USB 91 45 5C

@@ -49,6 +49,14 @@ int app_expect(const char *what, int *got)
         g = en_lr_state;
     else if (!strcmp(what, "lrnotes"))            /* its notes */
         g = en_lrec.n;
+    else if (!strcmp(what, "extbpm"))             /* the incoming clock's tempo, rounded (0: none) */
+        g = (int)(en_ext_bpm + 0.5f);
+    else if (!strcmp(what, "lfo0"))               /* the pad's LFO now, x100 */
+        g = (int)(en_lfo[0] * 100.0f + (en_lfo[0] < 0.0f ? -0.5f : 0.5f));
+    else if (!strcmp(what, "dance"))              /* the groove: 1 */
+        g = en_dance;
+    else if (!strcmp(what, "hold"))               /* seconds left in a held breath, rounded up (-1: none) */
+        g = en_bg_hold < 0.0f ? -1 : (int)(en_bg_hold + 0.999f);
     else if (!strcmp(what, "lrlen0"))             /* its first note's held length: sixteenths (0: struck) */
         g = en_lrec.n ? (int)LN_LEN(en_lrec.ev[0]) : -1;
     else if (!strncmp(what, "par", 3))          /* parN: parameter N (amb.h P_*) */
@@ -87,6 +95,30 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
         batt_host = (int8_t)(strcmp(a, "off") ? atoi(a) : -2);
         return 1;
     }
+    if (!strcmp(cmd, "storebh58")) {            /* storebh58 N: as the groove-sounds build wrote it (58, loops inside) */
+        static project_bh58_t o;
+        int i, k;
+        memset(&o, 0, sizeof o);
+        o.magic = PROJ_MAGIC;
+        o.format = 0x42480000u | V58_NPARAMS;
+        for (k = 0; k < V58_NPARAMS; k++)
+            o.par[k] = proj.par[k];
+        o.par[P_PACE] = (int16_t)atoi(a);
+        o.par[P_KIT] = 1;
+        o.pool = proj.pool;
+        o.leds = proj.leds;
+        o.piece = proj.piece;
+        for (i = 0; i < NPIECES; i++) {
+            for (k = 0; k < V58_NPARAMS; k++)
+                o.slot[i].par[k] = proj.slot[i].par[k];
+            o.slot[i].pool = proj.slot[i].pool;
+        }
+        o.loop[o.piece].n = 2;
+        o.loop[o.piece].ev[0] = LN_MAKE(24u, 65u, 100u, 4u);
+        o.loop[o.piece].ev[1] = LN_MAKE(48u, 67u, 100u, 0u);
+        plat_store_save(OBJ_PROJ, &o, sizeof o);
+        return 1;
+    }
     if (!strcmp(cmd, "storebh56")) {            /* storebh56 N: as the held-notes build wrote it (56 settings), Pace N */
         static project_bh56_t o;
         int i, k;
@@ -103,7 +135,7 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
             for (k = 0; k < V56_NPARAMS; k++)
                 o.slot[i].par[k] = proj.slot[i].par[k];
             o.slot[i].pool = proj.slot[i].pool;
-            o.loop[i] = proj.loop[i];
+            o.loop[i] = projl.loop[i];
         }
         o.loop[o.piece].n = 1;
         o.loop[o.piece].ev[0] = LN_MAKE(24u, 65u, 100u, 4u);
@@ -154,6 +186,6 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
     return 0;
 }
 
-void app_host_reboot(void) { memset(&proj, 0, sizeof proj); }
+void app_host_reboot(void) { memset(&proj, 0, sizeof proj); memset(&projl, 0, sizeof projl); }
 
 void app_speak_dump(void) { speak_dump(); }

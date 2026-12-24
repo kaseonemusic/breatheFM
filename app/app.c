@@ -15,7 +15,7 @@ void app_init(void)
     en_init();
     project_load();                      /* defaults when nothing (or another format) is saved */
     project_apply();
-    en_lrec_load(&proj.loop[proj.piece]);   /* the playing preset's saved loop (the engine isn't playing yet) */
+    en_lrec_load(&projl.loop[proj.piece]);   /* the playing preset's saved loop (the engine isn't playing yet) */
 }
 void app_render(int32_t *lr, uint32_t n, uint32_t gain_q12) { en_render(lr, n, gain_q12); }
 void app_panic(void)
