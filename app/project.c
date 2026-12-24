@@ -12,7 +12,7 @@ static uint32_t loops_hash(void)
 {
     uint32_t h = 2166136261u;
     const uint8_t *b = (const uint8_t *)&projl;
-    size_t k;
+    uint32_t k;
     projl.magic = LOOPS_MAGIC;
     projl.format = LOOPS_FORMAT;
     for (k = 0; k < sizeof projl; k++)          /* FNV-1a */
